@@ -22,6 +22,8 @@ import {
   Truck,
   Clock,
   LockKeyhole,
+  Hash,
+  RefreshCw,
 } from 'lucide-react';
 
 const PRIMARY_ADMIN_EMAIL = 'aborame5230200@icloud.com';
@@ -60,6 +62,13 @@ function LoginPageContent() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
+
+  // حالات استعادة كلمة المرور عبر رمز مكون من 6 أرقام
+  const [resetMode, setResetMode] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [verifyingReset, setVerifyingReset] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState<'google' | 'facebook' | null>(null);
@@ -203,7 +212,7 @@ function LoginPageContent() {
     if (!email.trim()) {
       setFeedback({
         type: 'error',
-        text: 'اكتب بريدك الإلكتروني في الحقل أعلاه أولاً لإرسال رابط استعادة كلمة المرور.',
+        text: 'اكتب بريدك الإلكتروني في الحقل أعلاه أولاً لإرسال رمز التحقق المكون من 6 أرقام.',
       });
       return;
     }
@@ -212,21 +221,100 @@ function LoginPageContent() {
     setFeedback(null);
 
     try {
-      const origin = typeof window !== 'undefined' ? window.location.origin : '';
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: `${origin}/account`,
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'send',
+          email: email.trim(),
+        }),
       });
 
-      if (error) {
-        setFeedback({ type: 'error', text: error.message });
-      } else {
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data.success) {
         setFeedback({
-          type: 'success',
-          text: 'تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني.',
+          type: 'error',
+          text: data.error || 'تعذر إرسال رمز التحقق، يرجى المحاولة مرة أخرى.',
         });
+        return;
       }
+
+      setResetMode(true);
+      setOtpCode('');
+      setNewPassword('');
+      setFeedback({
+        type: 'success',
+        text: 'تم إرسال رمز التحقق المكون من 6 أرقام إلى بريدك الإلكتروني.',
+      });
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: 'تعذر الاتصال بالخادم لإرسال الرمز، تحقق من الإنترنت وأعد المحاولة.',
+      });
     } finally {
       setResetLoading(false);
+    }
+  }
+
+  async function handleVerifyAndResetPassword(e: React.FormEvent) {
+    e.preventDefault();
+
+    if (otpCode.trim().length !== 6) {
+      setFeedback({
+        type: 'error',
+        text: 'يرجى إدخال رمز التحقق المكون من 6 أرقام كاملاً.',
+      });
+      return;
+    }
+
+    if (newPassword.length < 6) {
+      setFeedback({
+        type: 'error',
+        text: 'يجب أن تتكون كلمة المرور الجديدة من 6 أحرف أو أرقام على الأقل.',
+      });
+      return;
+    }
+
+    setVerifyingReset(true);
+    setFeedback(null);
+
+    try {
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'verify',
+          code: otpCode.trim(),
+          newPassword,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data.success) {
+        setFeedback({
+          type: 'error',
+          text: data.error || 'تعذر التحقق من الرمز، تأكد من الأرقام وأعد المحاولة.',
+        });
+        return;
+      }
+
+      setResetMode(false);
+      setOtpCode('');
+      setNewPassword('');
+      setPassword('');
+      setFeedback({
+        type: 'success',
+        text: 'تم تغيير كلمة المرور بنجاح! يمكنك الآن تسجيل الدخول بكلمة المرور الجديدة.',
+      });
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: 'حدث خطأ أثناء الاتصال بالخادم، يرجى المحاولة مرة أخرى.',
+      });
+    } finally {
+      setVerifyingReset(false);
     }
   }
 
@@ -379,83 +467,196 @@ function LoginPageContent() {
               </div>
             )}
 
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div className="space-y-2">
-                <label className="block text-xs font-bold text-slate-200">البريد الإلكتروني</label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-cyan-400 absolute right-4 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="email"
-                    dir="ltr"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@example.com"
-                    className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-4 text-sm text-white text-left outline-none transition"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-bold text-slate-200">كلمة المرور</label>
-                  <button
-                    type="button"
-                    disabled={resetLoading}
-                    onClick={handleForgotPassword}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-400 hover:text-cyan-300 transition cursor-pointer disabled:opacity-50"
-                  >
-                    <KeyRound className="w-3 h-3" />
-                    <span>{resetLoading ? 'جاري الإرسال...' : 'نسيت كلمة المرور؟'}</span>
-                  </button>
-                </div>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-cyan-400 absolute right-4 top-1/2 -translate-y-1/2" />
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    dir="ltr"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    onKeyUp={(e) => setCapsLockOn(e.getModifierState('CapsLock'))}
-                    placeholder="••••••••"
-                    className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-11 text-sm text-white text-left outline-none transition"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
+            {!resetMode ? (
+              <form onSubmit={handleLogin} className="space-y-4">
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-200">البريد الإلكتروني</label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-cyan-400 absolute right-4 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="email"
+                      dir="ltr"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@example.com"
+                      className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-4 text-sm text-white text-left outline-none transition"
+                    />
+                  </div>
                 </div>
 
-                {capsLockOn && (
-                  <p className="text-[11px] text-amber-300 font-bold flex items-center gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    <span>تنبيه: زر الأحرف الكبيرة (Caps Lock) مفعّل حالياً</span>
-                  </p>
-                )}
-              </div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-bold text-slate-200">كلمة المرور</label>
+                    <button
+                      type="button"
+                      disabled={resetLoading}
+                      onClick={handleForgotPassword}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-400 hover:text-cyan-300 transition cursor-pointer disabled:opacity-50"
+                    >
+                      <KeyRound className="w-3 h-3" />
+                      <span>{resetLoading ? 'جاري إرسال الرمز...' : 'نسيت كلمة المرور؟'}</span>
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-cyan-400 absolute right-4 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      dir="ltr"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      onKeyUp={(e) => setCapsLockOn(e.getModifierState('CapsLock'))}
+                      placeholder="••••••••••••"
+                      className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-11 text-sm text-white text-left outline-none transition"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
 
-              <button
-                type="submit"
-                disabled={loading || oauthLoading !== null}
-                className="w-full py-4 rounded-2xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:opacity-95 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-cyan-500/20 transition cursor-pointer disabled:opacity-60"
+                  {capsLockOn && (
+                    <p className="text-[11px] text-amber-300 font-bold flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      <span>تنبيه: زر الأحرف الكبيرة (Caps Lock) مفعّل حالياً</span>
+                    </p>
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading || oauthLoading !== null}
+                  className="w-full py-4 rounded-2xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:opacity-95 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-cyan-500/20 transition cursor-pointer disabled:opacity-60"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>جاري التحقق والدخول...</span>
+                    </>
+                  ) : (
+                    <>
+                      <LogIn className="w-4 h-4" />
+                      <span>دخول إلى حسابي</span>
+                    </>
+                  )}
+                </button>
+              </form>
+            ) : (
+              <form
+                onSubmit={handleVerifyAndResetPassword}
+                className="p-4 sm:p-5 rounded-2xl bg-[#060a14]/90 border border-cyan-500/35 space-y-4"
               >
-                {loading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>جاري التحقق والدخول...</span>
-                  </>
-                ) : (
-                  <>
-                    <LogIn className="w-4 h-4" />
-                    <span>دخول إلى حسابي</span>
-                  </>
-                )}
-              </button>
-            </form>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-cyan-300 text-xs font-black">
+                    <KeyRound className="w-4 h-4 shrink-0" />
+                    <span>تعيين كلمة مرور جديدة (رمز 6 أرقام)</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetMode(false);
+                      setFeedback(null);
+                    }}
+                    className="text-[11px] font-bold text-slate-400 hover:text-white transition cursor-pointer"
+                  >
+                    إلغاء والعودة
+                  </button>
+                </div>
+
+                <p className="text-[11px] text-slate-400">
+                  أدخل الرمز المكون من 6 أرقام الذي أُرسل إلى{' '}
+                  <span dir="ltr" className="text-cyan-300 font-bold">
+                    {email.trim()}
+                  </span>
+                </p>
+
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-200">
+                    رمز التحقق (6 أرقام)
+                  </label>
+                  <div className="relative">
+                    <Hash className="w-4 h-4 text-cyan-400 absolute right-4 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      dir="ltr"
+                      required
+                      value={otpCode}
+                      onChange={(e) =>
+                        setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                      }
+                      placeholder="000000"
+                      className="w-full bg-[#0a101d] border border-slate-700 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-4 text-base font-mono font-bold tracking-[0.45em] text-center text-cyan-300 outline-none transition"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-200">
+                    كلمة المرور الجديدة
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-cyan-400 absolute right-4 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showNewPassword ? 'text' : 'password'}
+                      dir="ltr"
+                      required
+                      minLength={6}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="6 أحرف أو أرقام على الأقل"
+                      className="w-full bg-[#0a101d] border border-slate-700 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-11 text-sm text-white text-left outline-none transition"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((prev) => !prev)}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition cursor-pointer"
+                    >
+                      {showNewPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                  <button
+                    type="submit"
+                    disabled={verifyingReset}
+                    className="flex-1 py-3.5 px-4 rounded-2xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:opacity-95 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 transition cursor-pointer disabled:opacity-60"
+                  >
+                    {verifyingReset ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>جاري تأكيد الرمز...</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>تأكيد الرمز وحفظ كلمة المرور</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={resetLoading || verifyingReset}
+                    onClick={handleForgotPassword}
+                    className="py-3.5 px-4 rounded-2xl bg-slate-800/90 hover:bg-slate-800 border border-white/10 text-slate-200 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${resetLoading ? 'animate-spin' : ''}`} />
+                    <span>إعادة إرسال الرمز</span>
+                  </button>
+                </div>
+              </form>
+            )}
 
             <div className="pt-4 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-xs text-slate-400">ليس لديك حساب حتى الآن؟</p>
