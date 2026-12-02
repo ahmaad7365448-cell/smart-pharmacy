@@ -81,6 +81,24 @@ function getPasswordStrength(pwd: string): { score: number; label: string; color
   return { score: 4, label: 'قوية جداً', color: 'bg-emerald-400' };
 }
 
+function translateSignupError(message?: string): string {
+  if (!message) return 'تعذر إنشاء الحساب، يرجى التحقق من البيانات والمحاولة مرة أخرى.';
+  const lower = message.toLowerCase();
+  if (lower.includes('already registered') || lower.includes('already exists')) {
+    return 'هذا البريد الإلكتروني مسجّل مسبقاً في النظام. يرجى تسجيل الدخول بحسابك أو استخدام بريد إلكتروني جديد.';
+  }
+  if (lower.includes('invalid email')) {
+    return 'صيغة البريد الإلكتروني غير صحيحة.';
+  }
+  if (lower.includes('password') && lower.includes('6')) {
+    return 'يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.';
+  }
+  if (lower.includes('rate limit') || lower.includes('too many requests')) {
+    return 'تم إرسال محاولات كثيرة خلال وقت قصير، يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.';
+  }
+  return message;
+}
+
 export default function RegisterPage() {
   const router = useRouter();
   const supabase = useMemo(() => getSupabaseBrowser(), []);
@@ -96,6 +114,7 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
 
   // حقول خاصة بمندوب التوصيل
+  const [address, setAddress] = useState('');
   const [kimlikNumber, setKimlikNumber] = useState('');
   const [vehicleType, setVehicleType] = useState<'motorcycle' | 'car' | 'bicycle'>('motorcycle');
   const [kimlikFile, setKimlikFile] = useState<File | null>(null);
@@ -114,7 +133,7 @@ export default function RegisterPage() {
   function handleKimlikSelect(file?: File) {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setFeedback({ type: 'error', text: 'يرجى اختيار ملف صورة صالح لوثيقة الكيملك.' });
+      setFeedback({ type: 'error', text: 'يرجى اختيار ملف صورة صالح للهوية أو الكيملك.' });
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
@@ -129,7 +148,7 @@ export default function RegisterPage() {
   async function saveAdaptiveProfile(userId: string, profileData: Record<string, unknown>) {
     const payload: Record<string, unknown> = { id: userId, ...profileData };
 
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 8; i++) {
       const { error } = await supabase.from('profiles').upsert(payload, { onConflict: 'id' });
       if (!error) return;
 
@@ -143,16 +162,16 @@ export default function RegisterPage() {
   }
 
   async function handleOAuth(provider: 'google' | 'facebook') {
+    if (accountType !== 'patient') return;
     setFeedback(null);
     setOauthLoading(provider);
 
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const nextPath = accountType === 'courier' ? '/auth/courier' : '/requests';
 
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+        redirectTo: `${origin}/auth/callback?next=${encodeURIComponent('/requests')}`,
       },
     });
 
@@ -188,10 +207,17 @@ export default function RegisterPage() {
         });
         return;
       }
+      if (!address.trim()) {
+        setFeedback({
+          type: 'error',
+          text: 'يرجى كتابة عنوان السكن التفصيلي لإرسال طلب الانضمام كمندوب.',
+        });
+        return;
+      }
       if (!kimlikFile) {
         setFeedback({
           type: 'error',
-          text: 'يرجى إرفاق صورة الكيملك ليتمكن فريق الإدارة من مراجعة واعتماد حسابك.',
+          text: 'يرجى رفع صورة الهوية / الكيملك ليتمكن فريق الإدارة من مراجعة وقبول طلبك.',
         });
         return;
       }
@@ -206,7 +232,17 @@ export default function RegisterPage() {
         options: {
           data: {
             full_name: fullName.trim(),
+            phone: phone.trim(),
+            city,
+            district: district.trim(),
             role: accountType,
+            ...(accountType === 'courier'
+              ? {
+                  kimlik_number: kimlikNumber.trim(),
+                  address: address.trim(),
+                  vehicle_type: vehicleType,
+                }
+              : {}),
           },
         },
       });
@@ -214,7 +250,7 @@ export default function RegisterPage() {
       if (error || !data.user) {
         setFeedback({
           type: 'error',
-          text: error?.message || 'تعذر إنشاء الحساب، يرجى التحقق من البيانات.',
+          text: translateSignupError(error?.message),
         });
         return;
       }
@@ -230,7 +266,7 @@ export default function RegisterPage() {
           .upload(storagePath, kimlikFile, { upsert: true });
 
         if (uploadRes.error) {
-          throw new Error(`فشل رفع صورة الكيملك: ${uploadRes.error.message}`);
+          throw new Error(`فشل رفع صورة الهوية / الكيملك: ${uploadRes.error.message}`);
         }
         uploadedKimlikPath = storagePath;
       }
@@ -240,6 +276,7 @@ export default function RegisterPage() {
         phone: phone.trim(),
         city,
         district: district.trim(),
+        address: accountType === 'courier' ? address.trim() : null,
         role: accountType,
         approval_status: accountType === 'courier' ? 'pending' : 'approved',
         kimlik_number: accountType === 'courier' ? kimlikNumber.trim() : null,
@@ -250,7 +287,10 @@ export default function RegisterPage() {
       if (!data.session) {
         setFeedback({
           type: 'success',
-          text: 'تم إنشاء حسابك بنجاح! يرجى تفعيل بريدك الإلكتروني ثم تسجيل الدخول.',
+          text:
+            accountType === 'courier'
+              ? 'تم إرسال طلب انضمامك كمندوب توصيل بنجاح! يرجى تأكيد بريدك الإلكتروني وانتظار مراجعة الإدارة لوثائقك.'
+              : 'تم إنشاء حسابك بنجاح! يرجى تفعيل بريدك الإلكتروني ثم تسجيل الدخول.',
         });
         return;
       }
@@ -312,9 +352,13 @@ export default function RegisterPage() {
 
         <div className="bg-[#0a101d]/85 backdrop-blur-2xl border border-white/[0.08] rounded-[2rem] p-6 sm:p-8 shadow-2xl space-y-6">
           <div className="text-center space-y-2">
-            <h1 className="text-2xl font-black text-white">إنشاء حساب جديد</h1>
+            <h1 className="text-2xl font-black text-white">
+              {accountType === 'courier' ? 'طلب انضمام مندوب توصيل' : 'إنشاء حساب جديد'}
+            </h1>
             <p className="text-xs text-slate-400">
-              اختر نوع الحساب المناسب لك؛ لكل فئة بوابة وصلاحيات مستقلة تماماً
+              {accountType === 'courier'
+                ? 'أدخل بياناتك وارفع صورة الهوية / الكيملك وعنوانك ليتم مراجعة طلبك من قبل الإدارة'
+                : 'اختر نوع الحساب المناسب لك؛ لكل فئة بوابة وصلاحيات مستقلة تماماً'}
             </p>
           </div>
 
@@ -353,63 +397,65 @@ export default function RegisterPage() {
             </button>
           </div>
 
-          {/* أزرار التسجيل السريع */}
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                disabled={oauthLoading !== null || loading}
-                onClick={() => handleOAuth('google')}
-                className="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-white text-slate-900 hover:bg-slate-100 disabled:opacity-60 text-xs font-extrabold transition shadow cursor-pointer"
-              >
-                {oauthLoading === 'google' ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <svg className="w-4 h-4" viewBox="0 0 24 24">
-                    <path
-                      fill="#4285F4"
-                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-                    />
-                  </svg>
-                )}
-                <span>Google</span>
-              </button>
+          {/* أزرار التسجيل السريع (تظهر فقط لحساب طالب الدواء / المريض) */}
+          {accountType === 'patient' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={oauthLoading !== null || loading}
+                  onClick={() => handleOAuth('google')}
+                  className="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-white text-slate-900 hover:bg-slate-100 disabled:opacity-60 text-xs font-extrabold transition shadow cursor-pointer"
+                >
+                  {oauthLoading === 'google' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <svg className="w-4 h-4" viewBox="0 0 24 24">
+                      <path
+                        fill="#4285F4"
+                        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                      />
+                    </svg>
+                  )}
+                  <span>Google</span>
+                </button>
 
-              <button
-                type="button"
-                disabled={oauthLoading !== null || loading}
-                onClick={() => handleOAuth('facebook')}
-                className="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-[#1877F2] text-white hover:bg-[#166FE5] disabled:opacity-60 text-xs font-extrabold transition shadow cursor-pointer"
-              >
-                {oauthLoading === 'facebook' ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                    <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-                  </svg>
-                )}
-                <span>Facebook</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  disabled={oauthLoading !== null || loading}
+                  onClick={() => handleOAuth('facebook')}
+                  className="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-[#1877F2] text-white hover:bg-[#166FE5] disabled:opacity-60 text-xs font-extrabold transition shadow cursor-pointer"
+                >
+                  {oauthLoading === 'facebook' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+                    </svg>
+                  )}
+                  <span>Facebook</span>
+                </button>
+              </div>
 
-            <div className="relative flex items-center py-1">
-              <div className="flex-grow border-t border-white/10" />
-              <span className="mx-3 text-[11px] text-slate-400">أو عبر البريد الإلكتروني</span>
-              <div className="flex-grow border-t border-white/10" />
+              <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-white/10" />
+                <span className="mx-3 text-[11px] text-slate-400">أو عبر البريد الإلكتروني</span>
+                <div className="flex-grow border-t border-white/10" />
+              </div>
             </div>
-          </div>
+          )}
 
           {feedback && (
             <div
@@ -517,7 +563,7 @@ export default function RegisterPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="block text-xs font-bold text-slate-200">
-                      رقم الكيملك (11 رقماً) *
+                      رقم الكيملك / الهوية (11 رقماً) *
                     </label>
                     <div className="relative">
                       <IdCard className="w-4 h-4 text-amber-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
@@ -564,9 +610,26 @@ export default function RegisterPage() {
                   </div>
                 </div>
 
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-slate-200">
+                    العنوان التفصيلي (الحي، الشارع، رقم البناء) *
+                  </label>
+                  <div className="relative">
+                    <MapPin className="w-4 h-4 text-teal-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      required
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      placeholder="مثال: حي Altıparmak، شارع Atatürk، بناء رقم 14"
+                      className="w-full bg-[#060a14] border border-slate-800 focus:border-teal-400 rounded-2xl py-3 pr-10 pl-3.5 text-sm text-white outline-none transition"
+                    />
+                  </div>
+                </div>
+
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-slate-200">
-                    صورة وثيقة الكيملك (للتحقق الأمني) *
+                    صورة الهوية / الكيملك (للتحقق الأمني) *
                   </label>
                   <input
                     ref={fileInputRef}
@@ -581,7 +644,7 @@ export default function RegisterPage() {
                       <div className="flex items-center gap-3 min-w-0">
                         <img
                           src={kimlikPreview}
-                          alt="معاينة الكيملك"
+                          alt="معاينة الهوية / الكيملك"
                           className="w-12 h-12 rounded-xl object-cover border border-white/10 shrink-0"
                         />
                         <div className="min-w-0">
@@ -610,7 +673,7 @@ export default function RegisterPage() {
                       className="w-full py-4 px-4 rounded-2xl border-2 border-dashed border-teal-500/40 hover:border-teal-400 bg-[#060a14] text-xs font-bold text-slate-300 flex items-center justify-center gap-2.5 transition cursor-pointer"
                     >
                       <UploadCloud className="w-4 h-4 text-teal-400" />
-                      <span>اضغط لرفع صورة الكيملك الواضحة</span>
+                      <span>اضغط لرفع صورة الهوية / الكيملك الواضحة</span>
                     </button>
                   )}
                 </div>
@@ -688,7 +751,11 @@ export default function RegisterPage() {
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>جاري إنشاء الحساب...</span>
+                  <span>
+                    {accountType === 'courier'
+                      ? 'جاري رفع الوثائق وإرسال الطلب...'
+                      : 'جاري إنشاء الحساب...'}
+                  </span>
                 </>
               ) : (
                 <span>
