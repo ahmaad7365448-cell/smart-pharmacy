@@ -2,11 +2,13 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   Building2,
   CheckCircle2,
   Globe,
+  Loader2,
   Pill,
   ShieldCheck,
   Truck,
@@ -255,17 +257,38 @@ function Transparent3DAsset({
 }
 
 export default function WelcomePage() {
+  const router = useRouter();
   const { user, role, loading } = useUserRole();
 
   const normalizedRole = String(role || 'guest').toLowerCase();
   const isLoggedIn = !loading && Boolean(user) && normalizedRole !== 'guest';
+  const isAdmin = normalizedRole === 'admin' || normalizedRole === 'super_admin';
   const isCourier = normalizedRole === 'courier';
 
-  const patientHref = '/hub';
-  const deliveryHref =
-    isLoggedIn && isCourier
-      ? '/hub'
-      : `/login?role=courier&redirectTo=${encodeURIComponent('/hub')}`;
+  // تحويل المستخدم المسجّل فوراً إلى لوحته دون إظهار شاشة الاختيار مرة ثانية
+  useEffect(() => {
+    if (loading || !isLoggedIn) return;
+    if (isAdmin) {
+      router.replace('/admin');
+    } else {
+      router.replace('/hub');
+    }
+  }, [loading, isLoggedIn, isAdmin, router]);
+
+  if (!loading && isLoggedIn) {
+    return (
+      <div
+        dir="rtl"
+        className="min-h-[calc(100vh-6rem)] flex flex-col items-center justify-center gap-3 text-center px-4"
+      >
+        <Loader2 className="w-8 h-8 text-cyan-400 animate-spin" />
+        <p className="text-sm font-black text-white">جاري توجيهك مباشرة إلى حسابك...</p>
+      </div>
+    );
+  }
+
+  const patientHref = `/login?role=patient&redirectTo=${encodeURIComponent('/hub')}`;
+  const deliveryHref = `/login?role=courier&redirectTo=${encodeURIComponent('/hub')}`;
 
   const handleSelectRole = (selectedRole: 'patient' | 'courier') => {
     try {

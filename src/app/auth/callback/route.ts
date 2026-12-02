@@ -4,8 +4,11 @@ import { createServerClient } from '@supabase/ssr';
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
-  const nextParam = searchParams.get('next') ?? '/requests';
-  const next = nextParam.startsWith('/') ? nextParam : '/requests';
+  const rawNext = searchParams.get('next');
+  const safeNext =
+    rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') && rawNext !== '/'
+      ? rawNext
+      : '/hub';
 
   if (code) {
     const forwardedHost = request.headers.get('x-forwarded-host');
@@ -16,7 +19,7 @@ export async function GET(request: NextRequest) {
       targetBase = `https://${forwardedHost}`;
     }
 
-    const redirectUrl = new URL(next, targetBase);
+    const redirectUrl = new URL(safeNext, targetBase);
     const response = NextResponse.redirect(redirectUrl);
 
     const supabase = createServerClient(

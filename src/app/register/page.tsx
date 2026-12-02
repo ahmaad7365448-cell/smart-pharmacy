@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { createBrowserClient } from '@supabase/ssr';
 import {
   User,
@@ -67,6 +67,14 @@ function getSupabaseBrowser() {
   return createBrowserClient(url, key);
 }
 
+function getSafeRedirectPath(raw: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return null;
+  if (trimmed === '/' || trimmed === '/register' || trimmed.startsWith('/register?')) return null;
+  return trimmed;
+}
+
 function getPasswordStrength(pwd: string): { score: number; label: string; color: string } {
   if (!pwd) return { score: 0, label: '', color: 'bg-slate-800' };
   let score = 0;
@@ -99,11 +107,35 @@ function translateSignupError(message?: string): string {
   return message;
 }
 
-export default function RegisterPage() {
+function RegisterPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const supabase = useMemo(() => getSupabaseBrowser(), []);
 
-  const [accountType, setAccountType] = useState<'patient' | 'courier'>('patient');
+  const safeRedirectTo = useMemo(
+    () => getSafeRedirectPath(searchParams.get('redirectTo')),
+    [searchParams]
+  );
+
+  const initialRoleFromUrl = searchParams.get('role');
+  const [accountType, setAccountType] = useState<'patient' | 'courier'>(
+    initialRoleFromUrl === 'courier' ? 'courier' : 'patient'
+  );
+
+  useEffect(() => {
+    if (initialRoleFromUrl === 'courier' || initialRoleFromUrl === 'patient') {
+      setAccountType(initialRoleFromUrl);
+      return;
+    }
+    try {
+      const savedRole = window.localStorage.getItem('sp_entry_role');
+      if (savedRole === 'courier' || savedRole === 'patient') {
+        setAccountType(savedRole);
+      }
+    } catch {
+      // تجاهل
+    }
+  }, [initialRoleFromUrl]);
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -129,6 +161,16 @@ export default function RegisterPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const passwordStrength = useMemo(() => getPasswordStrength(password), [password]);
   const districtSuggestions = useMemo(() => POPULAR_DISTRICTS[city] || [], [city]);
+
+  function handleSwitchAccountType(nextType: 'patient' | 'courier') {
+    setAccountType(nextType);
+    setFeedback(null);
+    try {
+      window.localStorage.setItem('sp_entry_role', nextType);
+    } catch {
+      // تجاهل
+    }
+  }
 
   function handleKimlikSelect(file?: File) {
     if (!file) return;
@@ -167,11 +209,12 @@ export default function RegisterPage() {
     setOauthLoading(provider);
 
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const nextPath = safeRedirectTo || '/hub';
 
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: `${origin}/auth/callback?next=${encodeURIComponent('/requests')}`,
+        redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
       },
     });
 
@@ -298,7 +341,7 @@ export default function RegisterPage() {
       if (accountType === 'courier') {
         router.replace('/auth/courier');
       } else {
-        router.replace('/');
+        router.replace(safeRedirectTo || '/hub');
       }
       router.refresh();
     } catch (err: unknown) {
@@ -311,6 +354,10 @@ export default function RegisterPage() {
       setLoading(false);
     }
   }
+
+  const loginHref = `/login?role=${accountType}${
+    safeRedirectTo ? `&redirectTo=${encodeURIComponent(safeRedirectTo)}` : ''
+  }`;
 
   return (
     <div
@@ -342,7 +389,7 @@ export default function RegisterPage() {
           </Link>
 
           <Link
-            href="/login"
+            href={loginHref}
             className="inline-flex items-center gap-1.5 text-xs font-extrabold text-cyan-400 hover:text-cyan-300 transition"
           >
             <LogIn className="w-3.5 h-3.5" />
@@ -353,12 +400,12 @@ export default function RegisterPage() {
         <div className="bg-[#0a101d]/85 backdrop-blur-2xl border border-white/[0.08] rounded-[2rem] p-6 sm:p-8 shadow-2xl space-y-6">
           <div className="text-center space-y-2">
             <h1 className="text-2xl font-black text-white">
-              {accountType === 'courier' ? 'طلب انضمام مندوب توصيل' : 'إنشاء حساب جديد'}
+              {accountType === 'courier' ? 'طلب انضمام مندوب توصيل' : 'إنشاء حساب طالب دواء'}
             </h1>
             <p className="text-xs text-slate-400">
               {accountType === 'courier'
                 ? 'أدخل بياناتك وارفع صورة الهوية / الكيملك وعنوانك ليتم مراجعة طلبك من قبل الإدارة'
-                : 'اختر نوع الحساب المناسب لك؛ لكل فئة بوابة وصلاحيات مستقلة تماماً'}
+                : 'أنشئ حسابك لطلب الأدوية ومتابعة أقرب الصيدليات المناوبة مباشرة'}
             </p>
           </div>
 
@@ -366,10 +413,7 @@ export default function RegisterPage() {
           <div className="grid grid-cols-2 gap-2.5 p-1.5 rounded-2xl bg-[#060a14] border border-slate-800">
             <button
               type="button"
-              onClick={() => {
-                setAccountType('patient');
-                setFeedback(null);
-              }}
+              onClick={() => handleSwitchAccountType('patient')}
               className={`flex items-center justify-center gap-2 py-3 px-3 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer ${
                 accountType === 'patient'
                   ? 'bg-gradient-to-l from-cyan-400 to-teal-400 text-slate-950 shadow-lg'
@@ -382,10 +426,7 @@ export default function RegisterPage() {
 
             <button
               type="button"
-              onClick={() => {
-                setAccountType('courier');
-                setFeedback(null);
-              }}
+              onClick={() => handleSwitchAccountType('courier')}
               className={`flex items-center justify-center gap-2 py-3 px-3 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer ${
                 accountType === 'courier'
                   ? 'bg-gradient-to-l from-teal-400 to-emerald-400 text-slate-950 shadow-lg'
@@ -769,5 +810,23 @@ export default function RegisterPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense
+      fallback={
+        <div
+          dir="rtl"
+          className="min-h-screen bg-[#04070d] flex flex-col items-center justify-center gap-3"
+        >
+          <Loader2 className="w-7 h-7 text-cyan-400 animate-spin" />
+          <span className="text-xs font-bold text-slate-400">جاري تجهيز صفحة إنشاء الحساب...</span>
+        </div>
+      }
+    >
+      <RegisterPageContent />
+    </Suspense>
   );
 }
