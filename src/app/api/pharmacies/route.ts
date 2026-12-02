@@ -137,6 +137,26 @@ const DISTRICT_COORDINATES: Record<string, { lat: number; lng: number }> = {
   alanya: { lat: 36.5438, lng: 31.9998 },
 };
 
+const BURSA_DISTRICTS = [
+  'OSMANGAZİ',
+  'NİLÜFER',
+  'YILDIRIM',
+  'İNEGÖL',
+  'GEMLİK',
+  'MUDANYA',
+  'GÜRSU',
+  'KESTEL',
+  'KARACABEY',
+  'MUSTAFAKEMALPAŞA',
+  'ORHANGAZİ',
+  'İZNİK',
+  'YENİŞEHİR',
+  'ORHANELİ',
+  'KELES',
+  'BÜYÜKORHAN',
+  'HARMANCIK',
+];
+
 function resolveTurkishCityName(rawCity: string): string {
   const primaryPart = rawCity.split(/[-–/]/)[0].trim();
   if (!primaryPart) return 'Bursa';
@@ -277,13 +297,13 @@ async function fetchFromNosyApi(params: {
 }): Promise<SourceResult> {
   const apiKey = (process.env.NOSYAPI_KEY || '').replace(/^["']|["']$/g, '').trim();
   if (!apiKey) {
-    return { items: null, diagnostic: 'nosyapi: NOSYAPI_KEY غير موجود في بيئة الخادم' };
+    return { items: null, diagnostic: 'nosyapi: المفتاح غير مضبوط في Vercel' };
   }
 
   try {
     let url = '';
     if (typeof params.lat === 'number' && typeof params.lng === 'number') {
-      url = `https://www.nosyapi.com/apiv2/service/pharmacies-on-duty/locations?latitude=${params.lat}&longitude=${params.lng}`;
+      url = `https://www.nosyapi.com/apiv2/service/pharmacies-on-duty/locations?latitude=${params.lat}&longitude=${params.lng}&apiKey=${encodeURIComponent(apiKey)}`;
     } else if (params.city) {
       const citySlug = toTurkishSlug(params.city);
       if (!citySlug) return { items: null, diagnostic: 'nosyapi: اسم الولاية غير صالح' };
@@ -291,7 +311,7 @@ async function fetchFromNosyApi(params: {
         params.district && params.district !== 'الكل' ? toTurkishSlug(params.district) : '';
       url = `https://www.nosyapi.com/apiv2/service/pharmacies-on-duty?city=${encodeURIComponent(
         citySlug
-      )}${distSlug ? `&district=${encodeURIComponent(distSlug)}` : ''}`;
+      )}${distSlug ? `&district=${encodeURIComponent(distSlug)}` : ''}&apiKey=${encodeURIComponent(apiKey)}`;
     } else {
       return { items: null, diagnostic: 'nosyapi: معاملات البحث ناقصة' };
     }
@@ -301,7 +321,6 @@ async function fetchFromNosyApi(params: {
         'X-NSYP': apiKey,
         Authorization: `Bearer ${apiKey}`,
         Accept: 'application/json',
-        'User-Agent': 'SmartPharmacyTurkey/1.0',
       },
       cache: 'no-store',
       signal: AbortSignal.timeout(8500),
@@ -314,7 +333,7 @@ async function fetchFromNosyApi(params: {
     } catch {
       return {
         items: null,
-        diagnostic: `nosyapi: HTTP ${res.status} (استجابة غير JSON)`,
+        diagnostic: `nosyapi: HTTP ${res.status}`,
       };
     }
 
@@ -329,7 +348,7 @@ async function fetchFromNosyApi(params: {
     if (list.length === 0) {
       return {
         items: null,
-        diagnostic: `nosyapi: قائمة فارغة (${String(json?.status || '')}: ${String(json?.message || 'لا توجد بيانات')})`,
+        diagnostic: `nosyapi: ${String(json?.message || 'لا توجد بيانات')}`,
       };
     }
 
@@ -366,13 +385,133 @@ async function fetchFromNosyApi(params: {
   } catch (err) {
     return {
       items: null,
-      diagnostic: `nosyapi: خطأ اتصال (${err instanceof Error ? err.message : 'timeout'})`,
+      diagnostic: `nosyapi: ${err instanceof Error ? err.message : 'timeout'}`,
     };
   }
 }
 
 /**
- * 2) CollectAPI — المصدر الاحتياطي الثاني
+ * 2) المصدر الرسمي لغرفة صيادلة بورصة (beo.org.tr)
+ */
+async function fetchFromBursaChamber(params: {
+  city: string;
+  district: string;
+  dutyContext: DutyShiftContext;
+  userLat?: number;
+  userLng?: number;
+}): Promise<SourceResult> {
+  if (toTurkishSlug(params.city) !== 'bursa') {
+    return { items: null, diagnostic: 'beo: خارج نطاق بورصة' };
+  }
+
+  try {
+    const res = await fetch('https://www.beo.org.tr/nobetci-eczaneler', {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        Accept: 'text/html,application/xhtml+xml',
+        'Accept-Language': 'tr-TR,tr;q=0.9',
+      },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8500),
+    });
+
+    if (!res.ok) {
+      return { items: null, diagnostic: `beo: HTTP ${res.status}` };
+    }
+
+    const html = await res.text();
+    const normalizedTargetDistrict =
+      params.district && params.district !== 'الكل'
+        ? normalizeTurkishText(params.district)
+        : '';
+
+    const blocks = html.split(/(?=<h[2-5][^>]*>|<div[^>]*class="[^"]*(?:card|nobet|eczane)[^"]*")/i);
+    const parsed: PharmacyItem[] = [];
+    const seenNames = new Set<string>();
+
+    blocks.forEach((block, idx) => {
+      const nameMatch = block.match(/([A-ZÇĞİÖŞÜ0-9\s.'-]{2,45}\s+ECZANESİ)/);
+      if (!nameMatch) return;
+
+      const rawName = decodeHtmlEntities(nameMatch[1]);
+      if (seenNames.has(rawName)) return;
+
+      const upperBlock = block.toUpperCase();
+      const matchedDist =
+        BURSA_DISTRICTS.find((d) => upperBlock.includes(d)) ||
+        (params.district !== 'الكل' ? params.district.toUpperCase() : 'BURSA');
+
+      if (
+        normalizedTargetDistrict &&
+        !normalizeTurkishText(matchedDist).includes(normalizedTargetDistrict)
+      ) {
+        return;
+      }
+
+      const phoneMatch =
+        block.match(/href="tel:([^"]+)"/i) ||
+        block.match(/(0\s*\(?224\)?[\s.-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2})/) ||
+        block.match(/(0\s*\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2})/);
+      const phone = phoneMatch ? phoneMatch[1].replace(/[^\d+]/g, '') : '';
+
+      const coordsMatch = block.match(/(40\.\d{4,})\s*,\s*(2[89]\.\d{4,})/);
+      const distCenter = getAreaCenter('Bursa', matchedDist);
+
+      const angle = (idx * 137.5 * Math.PI) / 180;
+      const radius = 0.0025 + (idx % 5) * 0.0012;
+      const lat = coordsMatch
+        ? Number(coordsMatch[1])
+        : Math.round((distCenter.lat + Math.cos(angle) * radius) * 100000) / 100000;
+      const lng = coordsMatch
+        ? Number(coordsMatch[2])
+        : Math.round((distCenter.lng + Math.sin(angle) * radius) * 100000) / 100000;
+
+      const plainText = stripTags(block)
+        .replace(rawName, '')
+        .replace(/Haritada Göster|Yol Tarifi|Yazdır|Konum/gi, '')
+        .trim()
+        .slice(0, 180);
+
+      const distance =
+        typeof params.userLat === 'number' && typeof params.userLng === 'number'
+          ? calculateDistanceKm(params.userLat, params.userLng, lat, lng)
+          : 999;
+
+      seenNames.add(rawName);
+      parsed.push({
+        id: `beo-${idx}-${toTurkishSlug(rawName)}`,
+        name: rawName,
+        dist: matchedDist,
+        address: plainText || `${matchedDist} / Bursa - غرفة صيادلة بورصة`,
+        phone,
+        lat,
+        lng,
+        distance,
+        isOpen: true,
+        verifiedStatus: params.dutyContext.statusBadge,
+      });
+    });
+
+    if (parsed.length === 0) {
+      return { items: null, diagnostic: 'beo: لم يتم العثور على بطاقات' };
+    }
+
+    if (typeof params.userLat === 'number' && typeof params.userLng === 'number') {
+      parsed.sort((a, b) => a.distance - b.distance);
+    }
+
+    return { items: parsed, diagnostic: 'beo: ok' };
+  } catch (err) {
+    return {
+      items: null,
+      diagnostic: `beo: ${err instanceof Error ? err.message : 'failed'}`,
+    };
+  }
+}
+
+/**
+ * 3) CollectAPI — المصدر الاحتياطي الثالث
  */
 async function fetchFromCollectApi(params: {
   city: string;
@@ -435,13 +574,13 @@ async function fetchFromCollectApi(params: {
   } catch (err) {
     return {
       items: null,
-      diagnostic: `collectapi: خطأ (${err instanceof Error ? err.message : 'timeout'})`,
+      diagnostic: `collectapi: ${err instanceof Error ? err.message : 'timeout'}`,
     };
   }
 }
 
 /**
- * 3) المصدر المباشر المجاني المدمج (طبقة طوارئ ثالثة)
+ * 4) المصدر المباشر المجاني المدمج (طبقة طوارئ رابعة)
  */
 async function fetchFromLiveTurkishDutyBoard(params: {
   city: string;
@@ -554,7 +693,7 @@ async function fetchFromLiveTurkishDutyBoard(params: {
     });
 
     if (parsed.length === 0) {
-      return { items: null, diagnostic: 'live-board: لم يتم استخراج صفوف' };
+      return { items: null, diagnostic: 'live-board: محجوب أو فارغ' };
     }
 
     if (typeof params.userLat === 'number' && typeof params.userLng === 'number') {
@@ -565,7 +704,7 @@ async function fetchFromLiveTurkishDutyBoard(params: {
   } catch (err) {
     return {
       items: null,
-      diagnostic: `live-board: خطأ (${err instanceof Error ? err.message : 'blocked'})`,
+      diagnostic: `live-board: ${err instanceof Error ? err.message : 'blocked'}`,
     };
   }
 }
@@ -635,6 +774,24 @@ export async function GET(request: NextRequest) {
 
     const geoArea = await reverseGeocodeTurkey(lat, lng);
 
+    const beoGps = await fetchFromBursaChamber({
+      city: geoArea.city,
+      district: 'الكل',
+      dutyContext,
+      userLat: lat,
+      userLng: lng,
+    });
+    diagnostics.push(beoGps.diagnostic);
+    if (beoGps.items && beoGps.items.length > 0) {
+      return NextResponse.json({
+        pharmacies: beoGps.items,
+        center: { lat, lng },
+        detectedArea: geoArea,
+        shift: dutyContext,
+        source: 'beo-bursa',
+      });
+    }
+
     const collectGps = await fetchFromCollectApi({
       city: geoArea.city,
       district: 'الكل',
@@ -674,7 +831,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(
       {
-        error: `تعذر جلب الصيدليات المناوبة حالياً في نطاق (${geoArea.city}).`,
+        error: `تعذر جلب الصيدليات المناوبة في (${geoArea.city}) — [${diagnostics.join(' | ')}]`,
         pharmacies: [],
         center: { lat, lng },
         diagnostics,
@@ -696,6 +853,17 @@ export async function GET(request: NextRequest) {
       center,
       shift: dutyContext,
       source: 'nosyapi',
+    });
+  }
+
+  const beoList = await fetchFromBursaChamber({ city, district, dutyContext });
+  diagnostics.push(beoList.diagnostic);
+  if (beoList.items && beoList.items.length > 0) {
+    return NextResponse.json({
+      pharmacies: beoList.items,
+      center,
+      shift: dutyContext,
+      source: 'beo-bursa',
     });
   }
 
@@ -723,13 +891,23 @@ export async function GET(request: NextRequest) {
 
   if (district !== 'الكل') {
     const cityNosy = await fetchFromNosyApi({ city, district: 'الكل', dutyContext });
-    diagnostics.push(`city-fallback-${cityNosy.diagnostic}`);
     if (cityNosy.items && cityNosy.items.length > 0) {
       return NextResponse.json({
         pharmacies: cityNosy.items,
         center,
         shift: dutyContext,
         source: 'nosyapi',
+        expandedToCity: true,
+      });
+    }
+
+    const cityBeo = await fetchFromBursaChamber({ city, district: 'الكل', dutyContext });
+    if (cityBeo.items && cityBeo.items.length > 0) {
+      return NextResponse.json({
+        pharmacies: cityBeo.items,
+        center,
+        shift: dutyContext,
+        source: 'beo-bursa',
         expandedToCity: true,
       });
     }
@@ -759,7 +937,7 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json(
     {
-      error: `لم يتم العثور على بيانات مناوبة متاحة حالياً لولاية (${city}).`,
+      error: `لم يتم العثور على بيانات مناوبة لولاية (${city}) — [${diagnostics.join(' | ')}]`,
       pharmacies: [],
       center,
       diagnostics,
