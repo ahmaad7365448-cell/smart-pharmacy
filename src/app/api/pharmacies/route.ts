@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+export const preferredRegion = ['fra1', 'cdg1'];
 
 export interface PharmacyItem {
   id: string;
@@ -22,7 +23,11 @@ interface DutyShiftContext {
   statusBadge: string;
 }
 
-// قاموس تحويل أسماء الولايات من العربية إلى التركية الرسمية لضمان دقة 100% مع NosyAPI و CollectAPI
+interface SourceResult {
+  items: PharmacyItem[] | null;
+  diagnostic: string;
+}
+
 const ARABIC_TO_TURKISH_CITY: Record<string, string> = {
   'اسطنبول': 'İstanbul',
   'إسطنبول': 'İstanbul',
@@ -133,12 +138,12 @@ const DISTRICT_COORDINATES: Record<string, { lat: number; lng: number }> = {
 };
 
 function resolveTurkishCityName(rawCity: string): string {
-  const cleaned = rawCity.trim();
-  if (!cleaned) return 'Bursa';
-  if (ARABIC_TO_TURKISH_CITY[cleaned]) {
-    return ARABIC_TO_TURKISH_CITY[cleaned];
+  const primaryPart = rawCity.split(/[-–/]/)[0].trim();
+  if (!primaryPart) return 'Bursa';
+  if (ARABIC_TO_TURKISH_CITY[primaryPart]) {
+    return ARABIC_TO_TURKISH_CITY[primaryPart];
   }
-  return cleaned;
+  return primaryPart;
 }
 
 function normalizeTurkishText(input: string): string {
@@ -269,9 +274,11 @@ async function fetchFromNosyApi(params: {
   lat?: number;
   lng?: number;
   dutyContext: DutyShiftContext;
-}): Promise<PharmacyItem[] | null> {
-  const apiKey = (process.env.NOSYAPI_KEY || '').trim();
-  if (!apiKey) return null;
+}): Promise<SourceResult> {
+  const apiKey = (process.env.NOSYAPI_KEY || '').replace(/^["']|["']$/g, '').trim();
+  if (!apiKey) {
+    return { items: null, diagnostic: 'nosyapi: NOSYAPI_KEY غير موجود في بيئة الخادم' };
+  }
 
   try {
     let url = '';
@@ -279,36 +286,59 @@ async function fetchFromNosyApi(params: {
       url = `https://www.nosyapi.com/apiv2/service/pharmacies-on-duty/locations?latitude=${params.lat}&longitude=${params.lng}`;
     } else if (params.city) {
       const citySlug = toTurkishSlug(params.city);
-      if (!citySlug) return null;
+      if (!citySlug) return { items: null, diagnostic: 'nosyapi: اسم الولاية غير صالح' };
       const distSlug =
         params.district && params.district !== 'الكل' ? toTurkishSlug(params.district) : '';
       url = `https://www.nosyapi.com/apiv2/service/pharmacies-on-duty?city=${encodeURIComponent(
         citySlug
       )}${distSlug ? `&district=${encodeURIComponent(distSlug)}` : ''}`;
     } else {
-      return null;
+      return { items: null, diagnostic: 'nosyapi: معاملات البحث ناقصة' };
     }
 
     const res = await fetch(url, {
       headers: {
+        'X-NSYP': apiKey,
         Authorization: `Bearer ${apiKey}`,
         Accept: 'application/json',
+        'User-Agent': 'SmartPharmacyTurkey/1.0',
       },
       cache: 'no-store',
-      signal: AbortSignal.timeout(7500),
+      signal: AbortSignal.timeout(8500),
     });
 
-    if (!res.ok) return null;
-    const json = await res.json();
+    const rawText = await res.text();
+    let json: Record<string, unknown> = {};
+    try {
+      json = JSON.parse(rawText);
+    } catch {
+      return {
+        items: null,
+        diagnostic: `nosyapi: HTTP ${res.status} (استجابة غير JSON)`,
+      };
+    }
+
+    if (!res.ok) {
+      return {
+        items: null,
+        diagnostic: `nosyapi: HTTP ${res.status} - ${String(json?.message || json?.status || 'رفض الطلب')}`,
+      };
+    }
+
     const list = Array.isArray(json?.data) ? json.data : [];
-    if (list.length === 0) return null;
+    if (list.length === 0) {
+      return {
+        items: null,
+        diagnostic: `nosyapi: قائمة فارغة (${String(json?.status || '')}: ${String(json?.message || 'لا توجد بيانات')})`,
+      };
+    }
 
     const fallbackCenter =
       typeof params.lat === 'number' && typeof params.lng === 'number'
         ? { lat: params.lat, lng: params.lng }
         : getAreaCenter(params.city || 'Bursa', params.district || '');
 
-    return list.map((item: Record<string, unknown>, idx: number) => {
+    const mapped = list.map((item: Record<string, unknown>, idx: number) => {
       const lat = Number(item.latitude || item.lat) || fallbackCenter.lat + idx * 0.0012;
       const lng = Number(item.longitude || item.lng) || fallbackCenter.lng + idx * 0.0012;
       const distKm =
@@ -331,8 +361,13 @@ async function fetchFromNosyApi(params: {
         verifiedStatus: params.dutyContext.statusBadge,
       };
     });
-  } catch {
-    return null;
+
+    return { items: mapped, diagnostic: 'nosyapi: ok' };
+  } catch (err) {
+    return {
+      items: null,
+      diagnostic: `nosyapi: خطأ اتصال (${err instanceof Error ? err.message : 'timeout'})`,
+    };
   }
 }
 
@@ -343,9 +378,11 @@ async function fetchFromCollectApi(params: {
   city: string;
   district: string;
   dutyContext: DutyShiftContext;
-}): Promise<PharmacyItem[] | null> {
-  const apiKey = (process.env.COLLECTAPI_KEY || '').trim();
-  if (!apiKey) return null;
+}): Promise<SourceResult> {
+  const apiKey = (process.env.COLLECTAPI_KEY || '').replace(/^["']|["']$/g, '').trim();
+  if (!apiKey) {
+    return { items: null, diagnostic: 'collectapi: غير مفعّل' };
+  }
 
   try {
     const il = encodeURIComponent(params.city);
@@ -364,14 +401,18 @@ async function fetchFromCollectApi(params: {
       signal: AbortSignal.timeout(7500),
     });
 
-    if (!res.ok) return null;
+    if (!res.ok) {
+      return { items: null, diagnostic: `collectapi: HTTP ${res.status}` };
+    }
     const json = await res.json();
     const list = Array.isArray(json?.result) ? json.result : [];
-    if (list.length === 0) return null;
+    if (list.length === 0) {
+      return { items: null, diagnostic: 'collectapi: قائمة فارغة' };
+    }
 
     const areaCenter = getAreaCenter(params.city, params.district);
 
-    return list.map((item: Record<string, unknown>, idx: number) => {
+    const mapped = list.map((item: Record<string, unknown>, idx: number) => {
       const locParts = String(item.loc || '').split(',');
       const lat = Number(locParts[0]) || areaCenter.lat + idx * 0.0012;
       const lng = Number(locParts[1]) || areaCenter.lng + idx * 0.0012;
@@ -389,8 +430,13 @@ async function fetchFromCollectApi(params: {
         verifiedStatus: params.dutyContext.statusBadge,
       };
     });
-  } catch {
-    return null;
+
+    return { items: mapped, diagnostic: 'collectapi: ok' };
+  } catch (err) {
+    return {
+      items: null,
+      diagnostic: `collectapi: خطأ (${err instanceof Error ? err.message : 'timeout'})`,
+    };
   }
 }
 
@@ -403,9 +449,9 @@ async function fetchFromLiveTurkishDutyBoard(params: {
   dutyContext: DutyShiftContext;
   userLat?: number;
   userLng?: number;
-}): Promise<PharmacyItem[] | null> {
+}): Promise<SourceResult> {
   const citySlug = toTurkishSlug(params.city);
-  if (!citySlug) return null;
+  if (!citySlug) return { items: null, diagnostic: 'live-board: slug فارغ' };
   const url = `https://www.eczaneler.gen.tr/nobetci-${encodeURIComponent(citySlug)}`;
 
   try {
@@ -420,7 +466,9 @@ async function fetchFromLiveTurkishDutyBoard(params: {
       signal: AbortSignal.timeout(8500),
     });
 
-    if (!res.ok) return null;
+    if (!res.ok) {
+      return { items: null, diagnostic: `live-board: HTTP ${res.status}` };
+    }
     const html = await res.text();
 
     const activeTabMatch = html.match(
@@ -505,15 +553,20 @@ async function fetchFromLiveTurkishDutyBoard(params: {
       });
     });
 
-    if (parsed.length === 0) return null;
+    if (parsed.length === 0) {
+      return { items: null, diagnostic: 'live-board: لم يتم استخراج صفوف' };
+    }
 
     if (typeof params.userLat === 'number' && typeof params.userLng === 'number') {
       parsed.sort((a, b) => a.distance - b.distance);
     }
 
-    return parsed;
-  } catch {
-    return null;
+    return { items: parsed, diagnostic: 'live-board: ok' };
+  } catch (err) {
+    return {
+      items: null,
+      diagnostic: `live-board: خطأ (${err instanceof Error ? err.message : 'blocked'})`,
+    };
   }
 }
 
@@ -558,6 +611,7 @@ export async function GET(request: NextRequest) {
   const lngParam = searchParams.get('lng');
 
   const dutyContext = getTurkeyDutyContext();
+  const diagnostics: string[] = [];
 
   // 1) البحث عبر GPS
   if (latParam && lngParam) {
@@ -569,9 +623,10 @@ export async function GET(request: NextRequest) {
     }
 
     const nosyGps = await fetchFromNosyApi({ lat, lng, dutyContext });
-    if (nosyGps && nosyGps.length > 0) {
+    diagnostics.push(nosyGps.diagnostic);
+    if (nosyGps.items && nosyGps.items.length > 0) {
       return NextResponse.json({
-        pharmacies: nosyGps,
+        pharmacies: nosyGps.items,
         center: { lat, lng },
         shift: dutyContext,
         source: 'nosyapi',
@@ -585,8 +640,9 @@ export async function GET(request: NextRequest) {
       district: 'الكل',
       dutyContext,
     });
-    if (collectGps && collectGps.length > 0) {
-      const sorted = collectGps
+    diagnostics.push(collectGps.diagnostic);
+    if (collectGps.items && collectGps.items.length > 0) {
+      const sorted = collectGps.items
         .map((ph) => ({ ...ph, distance: calculateDistanceKm(lat, lng, ph.lat, ph.lng) }))
         .sort((a, b) => a.distance - b.distance);
       return NextResponse.json({
@@ -605,9 +661,10 @@ export async function GET(request: NextRequest) {
       userLat: lat,
       userLng: lng,
     });
-    if (liveGps && liveGps.length > 0) {
+    diagnostics.push(liveGps.diagnostic);
+    if (liveGps.items && liveGps.items.length > 0) {
       return NextResponse.json({
-        pharmacies: liveGps,
+        pharmacies: liveGps.items,
         center: { lat, lng },
         detectedArea: geoArea,
         shift: dutyContext,
@@ -620,6 +677,7 @@ export async function GET(request: NextRequest) {
         error: `تعذر جلب الصيدليات المناوبة حالياً في نطاق (${geoArea.city}).`,
         pharmacies: [],
         center: { lat, lng },
+        diagnostics,
       },
       { status: 502 }
     );
@@ -631,9 +689,10 @@ export async function GET(request: NextRequest) {
   const center = getAreaCenter(city, district);
 
   const nosyList = await fetchFromNosyApi({ city, district, dutyContext });
-  if (nosyList && nosyList.length > 0) {
+  diagnostics.push(nosyList.diagnostic);
+  if (nosyList.items && nosyList.items.length > 0) {
     return NextResponse.json({
-      pharmacies: nosyList,
+      pharmacies: nosyList.items,
       center,
       shift: dutyContext,
       source: 'nosyapi',
@@ -641,9 +700,10 @@ export async function GET(request: NextRequest) {
   }
 
   const collectList = await fetchFromCollectApi({ city, district, dutyContext });
-  if (collectList && collectList.length > 0) {
+  diagnostics.push(collectList.diagnostic);
+  if (collectList.items && collectList.items.length > 0) {
     return NextResponse.json({
-      pharmacies: collectList,
+      pharmacies: collectList.items,
       center,
       shift: dutyContext,
       source: 'collectapi',
@@ -651,21 +711,22 @@ export async function GET(request: NextRequest) {
   }
 
   const liveList = await fetchFromLiveTurkishDutyBoard({ city, district, dutyContext });
-  if (liveList && liveList.length > 0) {
+  diagnostics.push(liveList.diagnostic);
+  if (liveList.items && liveList.items.length > 0) {
     return NextResponse.json({
-      pharmacies: liveList,
+      pharmacies: liveList.items,
       center,
       shift: dutyContext,
       source: 'live-board',
     });
   }
 
-  // توسيع البحث تلقائياً للولاية كاملة إذا لم توجد مناوبة في المنطقة الصغيرة
   if (district !== 'الكل') {
     const cityNosy = await fetchFromNosyApi({ city, district: 'الكل', dutyContext });
-    if (cityNosy && cityNosy.length > 0) {
+    diagnostics.push(`city-fallback-${cityNosy.diagnostic}`);
+    if (cityNosy.items && cityNosy.items.length > 0) {
       return NextResponse.json({
-        pharmacies: cityNosy,
+        pharmacies: cityNosy.items,
         center,
         shift: dutyContext,
         source: 'nosyapi',
@@ -674,9 +735,9 @@ export async function GET(request: NextRequest) {
     }
 
     const cityCollect = await fetchFromCollectApi({ city, district: 'الكل', dutyContext });
-    if (cityCollect && cityCollect.length > 0) {
+    if (cityCollect.items && cityCollect.items.length > 0) {
       return NextResponse.json({
-        pharmacies: cityCollect,
+        pharmacies: cityCollect.items,
         center,
         shift: dutyContext,
         source: 'collectapi',
@@ -685,9 +746,9 @@ export async function GET(request: NextRequest) {
     }
 
     const cityLive = await fetchFromLiveTurkishDutyBoard({ city, district: 'الكل', dutyContext });
-    if (cityLive && cityLive.length > 0) {
+    if (cityLive.items && cityLive.items.length > 0) {
       return NextResponse.json({
-        pharmacies: cityLive,
+        pharmacies: cityLive.items,
         center,
         shift: dutyContext,
         source: 'live-board',
@@ -701,6 +762,7 @@ export async function GET(request: NextRequest) {
       error: `لم يتم العثور على بيانات مناوبة متاحة حالياً لولاية (${city}).`,
       pharmacies: [],
       center,
+      diagnostics,
     },
     { status: 404 }
   );
