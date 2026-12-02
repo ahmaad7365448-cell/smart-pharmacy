@@ -3,25 +3,111 @@
 @tailwind utilities;
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-obsidian: #05080f;
+  --bg-elevated: #0b1220;
+  --accent-cyan: #22d3ee;
+  --accent-teal: #2dd4bf;
+  --accent-emerald: #34d399;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg-obsidian);
+  color: #f8fafc;
+  font-family: var(--font-ibm-plex), 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  scroll-behavior: smooth;
 }
 
 @layer utilities {
   .text-balance {
     text-wrap: balance;
   }
+
+  /* محرك العمق ثلاثي الأبعاد للبطاقات والعناصر */
+  .perspective-1200 {
+    perspective: 1200px;
+  }
+
+  .card-3d-tilt {
+    transform-style: preserve-3d;
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.35s ease,
+      box-shadow 0.45s ease;
+  }
+
+  .card-3d-tilt:hover {
+    transform: translateY(-8px) rotateX(4deg) rotateY(-3deg);
+    box-shadow: 0 25px 55px -15px rgba(34, 211, 238, 0.18),
+      0 0 0 1px rgba(34, 211, 238, 0.35);
+  }
+
+  .logo-3d-emblem {
+    transform-style: preserve-3d;
+    transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.35s ease;
+  }
+
+  .group:hover .logo-3d-emblem {
+    transform: rotateY(18deg) rotateX(8deg) scale(1.07);
+    filter: drop-shadow(0 8px 18px rgba(34, 211, 238, 0.35));
+  }
+}
+
+@keyframes floatSlow3D {
+  0%,
+  100% {
+    transform: translateY(0px) rotateX(0deg);
+  }
+  50% {
+    transform: translateY(-8px) rotateX(2deg);
+  }
+}
+
+@keyframes auroraDrift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(24px, -18px, 0) scale(1.08);
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(140%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(-180%) skewX(-18deg);
+  }
+}
+
+.animate-float-3d {
+  animation: floatSlow3D 5.5s ease-in-out infinite;
+}
+
+.animate-aurora {
+  animation: auroraDrift 11s ease-in-out infinite;
+}
+
+.animate-shimmer {
+  animation: shimmerSweep 3.8s ease-in-out infinite;
+}
+
+/* شريط تمرير عصري متناسق مع الوضع الداكن */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #070c16;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(34, 211, 238, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.5);
 }

@@ -1,0 +1,764 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  Pill,
+  Home,
+  Building2,
+  Layers,
+  Info,
+  Phone,
+  LogIn,
+  UserPlus,
+  LogOut,
+  User,
+  Truck,
+  ShieldCheck,
+  ClipboardList,
+  MessageSquare,
+  Sparkles,
+  X,
+  ChevronLeft,
+  Activity,
+  MapPin,
+  HeartPulse,
+} from 'lucide-react';
+import { useUserRole } from '@/lib/useUserRole';
+import { getSupabaseBrowserClient } from '@/lib/supabaseBrowser';
+
+function BrandLogo({ sizeClass = 'w-10 h-10 sm:w-11 sm:h-11' }: { sizeClass?: string }) {
+  return (
+    <div
+      className={`relative ${sizeClass} rounded-2xl overflow-hidden bg-gradient-to-br from-cyan-400/25 via-teal-500/20 to-[#071322] border border-cyan-400/50 flex items-center justify-center shadow-[0_0_25px_rgba(34,211,238,0.32)] shrink-0`}
+    >
+      <svg
+        viewBox="0 0 48 48"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="w-7 h-7 sm:w-8 sm:h-8 drop-shadow-[0_0_8px_rgba(34,211,238,0.65)]"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="capCyan" x1="8" y1="8" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#67e8f9" />
+            <stop offset="50%" stopColor="#22d3ee" />
+            <stop offset="100%" stopColor="#10b981" />
+          </linearGradient>
+          <linearGradient id="capGlass" x1="12" y1="12" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
+            <stop offset="100%" stopColor="#a5f3fc" stopOpacity="0.25" />
+          </linearGradient>
+        </defs>
+        {/* درع طبي سداسي خفيف */}
+        <path
+          d="M24 4L40 12V25C40 34.5 33.2 42.1 24 44.5C14.8 42.1 8 34.5 8 25V12L24 4Z"
+          fill="url(#capCyan)"
+          fillOpacity="0.16"
+          stroke="url(#capCyan)"
+          strokeWidth="2"
+        />
+        {/* كبسولة دوائية 3D مائلة */}
+        <g transform="rotate(-38 24 24)">
+          <rect
+            x="17"
+            y="10"
+            width="14"
+            height="28"
+            rx="7"
+            fill="url(#capCyan)"
+            stroke="#cffafe"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M17 24H31V31C31 34.866 27.866 38 24 38C20.134 38 17 34.866 17 31V24Z"
+            fill="#061423"
+            fillOpacity="0.72"
+          />
+          <rect x="20" y="13" width="3" height="8" rx="1.5" fill="url(#capGlass)" />
+        </g>
+        {/* علامة + طبية متوهجة */}
+        <path
+          d="M34 11V17M31 14H37"
+          stroke="#6ee7b7"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+      </svg>
+    </div>
+  );
+}
+
+export default function Navbar() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const supabase = useMemo(() => getSupabaseBrowserClient(), []);
+  const { user, role, loading } = useUserRole();
+
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const normalizedRole = String(role || 'guest').toLowerCase();
+  const isLoggedIn = !loading && Boolean(user) && normalizedRole !== 'guest';
+  const isAdmin = normalizedRole === 'admin' || normalizedRole === 'super_admin';
+  const isCourier = normalizedRole === 'courier';
+
+  const smartOrderHref = isLoggedIn
+    ? '/requests'
+    : `/login?redirectTo=${encodeURIComponent('/requests')}`;
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileMenuOpen]);
+
+  async function handleSignOut() {
+    setLoggingOut(true);
+    try {
+      await supabase.auth.signOut();
+      setMobileMenuOpen(false);
+      router.replace('/login');
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  const exploreLinks = [
+    {
+      href: '/',
+      label: 'الرئيسية',
+      subtitle: 'نظرة عامة والوصول السريع',
+      icon: Home,
+    },
+    {
+      href: '/pharmacies',
+      label: 'الصيدليات المناوبة',
+      subtitle: 'تحديث مباشر في 81 ولاية',
+      icon: Building2,
+      badge: '24/7',
+    },
+    {
+      href: '/services',
+      label: 'خدماتنا وما نُقدّم',
+      subtitle: 'منظومة التوصيل والتشفير الطبي',
+      icon: Layers,
+    },
+    {
+      href: '/about',
+      label: 'نبذة عنا',
+      subtitle: 'رؤيتنا ومعايير الجودة الطبية',
+      icon: Info,
+    },
+    {
+      href: '/contact',
+      label: 'تواصل معنا',
+      subtitle: 'الدعم الفني وخدمة العملاء',
+      icon: Phone,
+    },
+  ];
+
+  const portalLinks = useMemo(() => {
+    if (isAdmin) {
+      return [
+        {
+          href: '/admin',
+          label: 'لوحة القيادة والاعتماد',
+          subtitle: 'مراجعة وثائق المناديب والإدارة',
+          icon: ShieldCheck,
+          accent: 'text-amber-300',
+        },
+        {
+          href: '/requests',
+          label: 'مراقبة الطلبات والمحادثات',
+          subtitle: 'غرفة التدقيق الحية للعمليات',
+          icon: ClipboardList,
+          accent: 'text-cyan-300',
+        },
+        {
+          href: '/messages',
+          label: 'مركز الرسائل',
+          subtitle: 'متابعة المحادثات الجارية',
+          icon: MessageSquare,
+          accent: 'text-teal-300',
+        },
+      ];
+    }
+
+    if (isCourier) {
+      return [
+        {
+          href: '/messages',
+          label: 'محادثات المرضى',
+          subtitle: 'التواصل المباشر لتنسيق التسليم',
+          icon: MessageSquare,
+          accent: 'text-emerald-300',
+        },
+        {
+          href: '/account',
+          label: 'حساب المندوب والاشتراك',
+          subtitle: 'حالة الاعتماد والملف الشخصي',
+          icon: User,
+          accent: 'text-teal-300',
+        },
+      ];
+    }
+
+    if (isLoggedIn) {
+      return [
+        {
+          href: '/messages',
+          label: 'المحادثات مع المندوب',
+          subtitle: 'متابعة التوصيل والتواصل الفوري',
+          icon: MessageSquare,
+          accent: 'text-emerald-300',
+        },
+        {
+          href: '/account',
+          label: 'ملفي الشخصي وعنواني',
+          subtitle: 'إدارة بيانات الحساب والولاية',
+          icon: User,
+          accent: 'text-teal-300',
+        },
+      ];
+    }
+
+    return [
+      {
+        href: '/auth/courier',
+        label: 'انضم كمندوب توصيل',
+        subtitle: 'اعمل ضمن شبكة التوصيل المعتمدة',
+        icon: Truck,
+        accent: 'text-emerald-300',
+      },
+    ];
+  }, [isAdmin, isCourier, isLoggedIn]);
+
+  const roleBadgeLabel = isAdmin
+    ? 'مدير النظام'
+    : isCourier
+      ? 'مندوب معتمد'
+      : 'حساب مريض';
+
+  const userInitials = (user?.fullName || 'م')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part: string) => part[0])
+    .join('');
+
+  return (
+    <>
+      <header
+        dir="rtl"
+        className="sticky top-0 z-50 w-full bg-[#05080f]/85 backdrop-blur-2xl border-b border-white/[0.08] shadow-[0_10px_35px_rgba(0,0,0,0.55)]"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
+          <Link href="/" className="flex items-center gap-3 group shrink-0">
+            <div className="relative group-hover:scale-105 transition-transform">
+              <BrandLogo />
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#05080f]" />
+            </div>
+            <div className="leading-tight">
+              <div className="text-sm sm:text-base font-black text-white tracking-tight group-hover:text-cyan-200 transition-colors">
+                صيدليتي الذكية
+              </div>
+              <div
+                dir="ltr"
+                className="text-[9px] sm:text-[10px] font-black tracking-[0.18em] text-cyan-400 uppercase"
+              >
+                SMART PHARMACY 3D
+              </div>
+            </div>
+          </Link>
+
+          <nav className="hidden lg:flex items-center gap-1.5 bg-white/[0.03] border border-white/[0.07] rounded-2xl p-1.5">
+            {exploreLinks.map((item) => {
+              const Icon = item.icon;
+              const isActive = pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${
+                    isActive
+                      ? 'bg-gradient-to-l from-cyan-500/20 to-teal-500/15 border border-cyan-400/40 text-cyan-200 shadow-sm'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.05]'
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-cyan-300' : 'text-slate-400'}`} />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="hidden lg:flex items-center gap-2.5">
+            {!isAdmin && (
+              <Link
+                href={smartOrderHref}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-xs font-black transition"
+              >
+                <Pill className="w-3.5 h-3.5 text-cyan-300" />
+                <span>{isCourier ? 'لوحة التوصيل' : 'طلب دواء'}</span>
+              </Link>
+            )}
+
+            {isAdmin && (
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-xs font-black transition"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
+                <span>لوحة الإدارة</span>
+              </Link>
+            )}
+
+            {isLoggedIn ? (
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/account"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-extrabold text-white transition"
+                >
+                  <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-cyan-400 to-teal-400 text-slate-950 font-black text-[11px] flex items-center justify-center">
+                    {userInitials}
+                  </span>
+                  <span className="max-w-[110px] truncate">{user?.fullName || 'حسابي'}</span>
+                </Link>
+
+                <button
+                  type="button"
+                  disabled={loggingOut}
+                  onClick={handleSignOut}
+                  title="تسجيل الخروج"
+                  className="p-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 transition cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:opacity-95 text-slate-950 text-xs font-black shadow-lg shadow-cyan-500/20 transition"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>دخول / تسجيل</span>
+              </Link>
+            )}
+          </div>
+
+          <div className="flex lg:hidden items-center gap-2">
+            {isLoggedIn ? (
+              <Link
+                href={isAdmin ? '/admin' : '/account'}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/90 border border-cyan-400/35 text-xs font-extrabold text-cyan-200"
+              >
+                <span className="w-5 h-5 rounded-md bg-gradient-to-br from-cyan-400 to-teal-400 text-slate-950 font-black text-[10px] flex items-center justify-center">
+                  {userInitials}
+                </span>
+                <span className="max-w-[76px] truncate">
+                  {isAdmin ? 'الإدارة' : user?.fullName?.split(' ')[0] || 'حسابي'}
+                </span>
+              </Link>
+            ) : (
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-l from-cyan-400 to-teal-400 text-slate-950 text-xs font-black shadow-md shadow-cyan-500/20"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>دخول / تسجيل</span>
+              </Link>
+            )}
+
+            <button
+              type="button"
+              aria-label={mobileMenuOpen ? 'إغلاق القائمة الرئيسية' : 'فتح القائمة الرئيسية'}
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className={`relative h-10 px-3 rounded-xl border flex items-center gap-2 transition-all duration-300 cursor-pointer ${
+                mobileMenuOpen
+                  ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200 shadow-[0_0_20px_rgba(34,211,238,0.25)]'
+                  : 'bg-[#0b1324]/95 hover:bg-slate-800/90 border-white/15 hover:border-cyan-400/45 text-white'
+              }`}
+            >
+              <div className="w-4 h-3.5 flex flex-col justify-between items-end">
+                <span
+                  className={`block h-[2px] rounded-full bg-current transition-all duration-300 origin-center ${
+                    mobileMenuOpen ? 'w-4 translate-y-[6px] rotate-45' : 'w-4'
+                  }`}
+                />
+                <span
+                  className={`block h-[2px] rounded-full bg-cyan-400 transition-all duration-300 ${
+                    mobileMenuOpen ? 'w-0 opacity-0' : 'w-3'
+                  }`}
+                />
+                <span
+                  className={`block h-[2px] rounded-full bg-current transition-all duration-300 origin-center ${
+                    mobileMenuOpen ? 'w-4 -translate-y-[6px] -rotate-45' : 'w-3.5'
+                  }`}
+                />
+              </div>
+              <span className="text-[11px] font-black tracking-tight">
+                {mobileMenuOpen ? 'إغلاق' : 'القائمة'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div
+        dir="rtl"
+        className={`fixed inset-0 z-[100] lg:hidden transition-all duration-300 ${
+          mobileMenuOpen ? 'pointer-events-auto visible' : 'pointer-events-none invisible'
+        }`}
+      >
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className={`absolute inset-0 bg-[#02040a]/85 backdrop-blur-xl transition-opacity duration-300 ${
+            mobileMenuOpen ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+
+        <aside
+          className={`relative mr-auto h-full w-full sm:max-w-md bg-gradient-to-b from-[#091122] via-[#060b16] to-[#04070e] border-r border-cyan-400/25 shadow-[0_0_80px_rgba(0,0,0,0.9)] flex flex-col transition-transform duration-300 ease-out ${
+            mobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
+          }`}
+        >
+          <div className="px-5 py-4 bg-[#05080f]/95 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
+            <Link
+              href="/"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center gap-3"
+            >
+              <BrandLogo sizeClass="w-10 h-10" />
+              <div>
+                <div className="text-sm font-black text-white">صيدليتي الذكية</div>
+                <div
+                  dir="ltr"
+                  className="text-[9px] font-black tracking-[0.18em] text-cyan-400 uppercase"
+                >
+                  SMART PHARMACY 3D
+                </div>
+              </div>
+            </Link>
+
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-extrabold text-emerald-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+                <span>24/7</span>
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="إغلاق"
+                className="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
+            {isLoggedIn ? (
+              <div className="rounded-3xl bg-gradient-to-br from-cyan-500/15 via-slate-900/90 to-teal-500/10 border border-cyan-400/35 p-4 space-y-3.5 shadow-xl">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-400 to-teal-400 text-slate-950 font-black text-base flex items-center justify-center shrink-0 shadow-lg">
+                      {userInitials}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-black text-white truncate">
+                        {user?.fullName || 'مستخدم مسجل'}
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate" dir="ltr">
+                        {user?.email || ''}
+                      </div>
+                    </div>
+                  </div>
+
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-black shrink-0 border ${
+                      isAdmin
+                        ? 'bg-amber-500/20 border-amber-400/45 text-amber-200'
+                        : isCourier
+                          ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200'
+                          : 'bg-cyan-500/20 border-cyan-400/45 text-cyan-200'
+                    }`}
+                  >
+                    {roleBadgeLabel}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <Link
+                    href="/account"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="py-2.5 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 text-xs font-extrabold text-white flex items-center justify-center gap-1.5 transition"
+                  >
+                    <User className="w-3.5 h-3.5 text-cyan-300" />
+                    <span>إعدادات الحساب</span>
+                  </Link>
+
+                  <button
+                    type="button"
+                    disabled={loggingOut}
+                    onClick={handleSignOut}
+                    className="py-2.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-xs font-extrabold text-rose-200 flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>{loggingOut ? 'جاري الخروج...' : 'تسجيل الخروج'}</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-3xl bg-gradient-to-br from-[#0e1b33] via-[#0a1324] to-[#070d19] border border-cyan-400/30 p-4 space-y-3.5 shadow-xl">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 flex items-center justify-center shrink-0">
+                    <Sparkles className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <div className="text-sm font-black text-white">أهلاً بك في صيدليتي الذكية</div>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      سجّل الدخول لإرسال وصفتك الطبية ومتابعة التوصيل الفوري في جميع الولايات.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="py-3 px-3 rounded-xl bg-gradient-to-l from-cyan-400 to-teal-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shadow-cyan-500/20"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>تسجيل الدخول</span>
+                  </Link>
+
+                  <Link
+                    href="/register"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="py-3 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-white/10 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
+                  >
+                    <UserPlus className="w-3.5 h-3.5 text-cyan-300" />
+                    <span>حساب جديد</span>
+                  </Link>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="text-[11px] font-black text-slate-400 px-1">أقسام المنصة</div>
+              <div className="space-y-1.5">
+                {exploreLinks.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`flex items-center justify-between gap-3 p-3 rounded-2xl border transition ${
+                        isActive
+                          ? 'bg-gradient-to-l from-cyan-500/20 to-teal-500/10 border-cyan-400/50 text-cyan-200'
+                          : 'bg-white/[0.02] hover:bg-white/[0.05] border-white/[0.05] text-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                            isActive
+                              ? 'bg-cyan-400 text-slate-950'
+                              : 'bg-slate-900/90 border border-white/10 text-cyan-300'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-black text-white truncate">
+                              {item.label}
+                            </span>
+                            {item.badge && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[9px] font-black">
+                                {item.badge}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-400 truncate">{item.subtitle}</div>
+                        </div>
+                      </div>
+                      <ChevronLeft
+                        className={`w-4 h-4 shrink-0 ${
+                          isActive ? 'text-cyan-300' : 'text-slate-500'
+                        }`}
+                      />
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+
+            {portalLinks.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-white/10">
+                <div className="text-[11px] font-black text-slate-400 px-1">
+                  {isAdmin
+                    ? 'مركز الإشراف والرقابة'
+                    : isCourier
+                      ? 'بوابة مندوب التوصيل'
+                      : 'الخدمات الذكية والحساب'}
+                </div>
+                <div className="space-y-1.5">
+                  {portalLinks.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = pathname === item.href;
+                    return (
+                      <Link
+                        key={item.label}
+                        href={item.href}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={`flex items-center justify-between gap-3 p-3 rounded-2xl border transition ${
+                          isActive
+                            ? 'bg-cyan-500/15 border-cyan-400/45 shadow-sm'
+                            : 'bg-white/[0.025] hover:bg-white/[0.06] border-white/[0.06]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-xl bg-slate-900 border border-white/10 flex items-center justify-center shrink-0">
+                            <Icon className={`w-4 h-4 ${item.accent}`} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-black text-white truncate">
+                              {item.label}
+                            </div>
+                            <div className="text-[10px] text-slate-400 truncate">
+                              {item.subtitle}
+                            </div>
+                          </div>
+                        </div>
+                        <ChevronLeft className="w-4 h-4 text-slate-500 shrink-0" />
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {!isAdmin && (
+              <div className="space-y-2.5 pt-1">
+                <div className="text-[11px] font-black text-slate-400 px-1">إجراءات فورية</div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Link
+                    href={smartOrderHref}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="p-3.5 rounded-2xl bg-gradient-to-br from-cyan-500/20 to-teal-500/10 border border-cyan-400/45 hover:border-cyan-300 transition space-y-2"
+                  >
+                    <div className="w-9 h-9 rounded-xl bg-cyan-400 text-slate-950 flex items-center justify-center shadow-md">
+                      <Pill className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-black text-white">
+                        {isCourier ? 'لوحة الرحلات' : 'طلب دواء الآن'}
+                      </div>
+                      <div className="text-[10px] text-cyan-200/80 mt-0.5">
+                        {isCourier ? 'قبول طلبات التوصيل' : 'إرفاق راشيتا أو اسم دواء'}
+                      </div>
+                    </div>
+                  </Link>
+
+                  <Link
+                    href="/pharmacies"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-500/15 to-slate-900/90 border border-emerald-400/35 hover:border-emerald-300 transition space-y-2"
+                  >
+                    <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center">
+                      <MapPin className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-black text-white">صيدلية مناوبة</div>
+                      <div className="text-[10px] text-emerald-300/85 mt-0.5">
+                        مفتوحة الآن • 81 ولاية
+                      </div>
+                    </div>
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="px-5 py-3.5 bg-[#04070d] border-t border-white/10 flex items-center justify-between text-[10px] text-slate-400 shrink-0">
+            <span className="inline-flex items-center gap-1.5 font-bold text-emerald-300">
+              <Activity className="w-3.5 h-3.5 animate-pulse" />
+              <span>النظام متصل ويعمل بكفاءة</span>
+            </span>
+            <span className="inline-flex items-center gap-1 font-bold text-slate-400">
+              <HeartPulse className="w-3.5 h-3.5 text-cyan-400" />
+              <span>81 ولاية تركية</span>
+            </span>
+          </div>
+        </aside>
+      </div>
+
+      <nav
+        dir="rtl"
+        aria-hidden={mobileMenuOpen}
+        className={`lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#060b16]/92 backdrop-blur-2xl border-t border-white/10 px-2 py-1.5 shadow-[0_-10px_30px_rgba(0,0,0,0.65)] transition-all duration-300 ${
+          mobileMenuOpen
+            ? 'translate-y-full opacity-0 pointer-events-none'
+            : 'translate-y-0 opacity-100'
+        }`}
+      >
+        <div className="grid grid-cols-4 gap-1 max-w-md mx-auto">
+          {[
+            { href: '/', label: 'الرئيسية', icon: Home },
+            { href: '/pharmacies', label: 'الصيدليات', icon: Building2 },
+            {
+              href: smartOrderHref,
+              label: isAdmin ? 'الإدارة' : isCourier ? 'الرحلات' : 'طلب دواء',
+              icon: isAdmin ? ShieldCheck : Pill,
+              overrideHref: isAdmin ? '/admin' : smartOrderHref,
+            },
+            { href: '/services', label: 'خدماتنا', icon: Layers },
+          ].map((tab) => {
+            const targetHref = tab.overrideHref || tab.href;
+            const Icon = tab.icon;
+            const isActive = pathname === targetHref;
+            return (
+              <Link
+                key={tab.label}
+                href={targetHref}
+                className={`flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-2xl transition ${
+                  isActive
+                    ? 'bg-cyan-500/15 border border-cyan-400/35 text-cyan-300'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Icon className={`w-4 h-4 ${isActive ? 'text-cyan-300' : ''}`} />
+                <span className="text-[10px] font-extrabold truncate">{tab.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+    </>
+  );
+}
