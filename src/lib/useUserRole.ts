@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { createBrowserClient } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export type UserRole = 'guest' | 'patient' | 'courier' | 'admin';
+export type UserRole = 'guest' | 'patient' | 'courier' | 'admin' | 'super_admin';
 
 export interface ActiveUserSession {
   id: string;
@@ -44,6 +44,8 @@ function resolveStrictRole(
   const rawRole = String(profile?.role || metadataRole || 'patient')
     .trim()
     .toLowerCase();
+
+  if (rawRole === 'super_admin') return 'super_admin';
 
   const isAdmin =
     normalizedEmail === PRIMARY_ADMIN_EMAIL ||
@@ -150,7 +152,7 @@ export function useUserRole() {
     isGuest: !loading && role === 'guest',
     isPatient: !loading && role === 'patient',
     isCourier: !loading && role === 'courier',
-    isAdmin: !loading && role === 'admin',
+    isAdmin: !loading && (role === 'admin' || role === 'super_admin'),
     refreshSession: syncSession,
   };
 }

@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ShieldAlert,
   Search,
-  MessageSquareEye,
+  MessageSquare,
   FileText,
   CheckCircle2,
   Clock,
@@ -486,7 +486,7 @@ export default function AdminOrdersMonitor() {
                     onClick={() => setActiveChatOrderId(order.id)}
                     className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 text-xs font-black transition"
                   >
-                    <MessageSquareEye className="w-4 h-4" />
+                    <MessageSquare className="w-4 h-4" />
                     <span>مراقبة المحادثة ({order.messages.length})</span>
                   </button>
 
