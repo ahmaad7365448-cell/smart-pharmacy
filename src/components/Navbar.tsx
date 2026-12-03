@@ -24,6 +24,7 @@ import {
   Activity,
   MapPin,
   HeartPulse,
+  Hourglass,
 } from 'lucide-react';
 import { useUserRole } from '@/lib/useUserRole';
 import { getSupabaseBrowserClient } from '@/lib/supabaseBrowser';
@@ -51,7 +52,6 @@ function BrandLogo({ sizeClass = 'w-10 h-10 sm:w-11 sm:h-11' }: { sizeClass?: st
             <stop offset="100%" stopColor="#a5f3fc" stopOpacity="0.25" />
           </linearGradient>
         </defs>
-        {/* درع طبي سداسي خفيف */}
         <path
           d="M24 4L40 12V25C40 34.5 33.2 42.1 24 44.5C14.8 42.1 8 34.5 8 25V12L24 4Z"
           fill="url(#capCyan)"
@@ -59,7 +59,6 @@ function BrandLogo({ sizeClass = 'w-10 h-10 sm:w-11 sm:h-11' }: { sizeClass?: st
           stroke="url(#capCyan)"
           strokeWidth="2"
         />
-        {/* كبسولة دوائية 3D مائلة */}
         <g transform="rotate(-38 24 24)">
           <rect
             x="17"
@@ -78,7 +77,6 @@ function BrandLogo({ sizeClass = 'w-10 h-10 sm:w-11 sm:h-11' }: { sizeClass?: st
           />
           <rect x="20" y="13" width="3" height="8" rx="1.5" fill="url(#capGlass)" />
         </g>
-        {/* علامة + طبية متوهجة */}
         <path
           d="M34 11V17M31 14H37"
           stroke="#6ee7b7"
@@ -98,15 +96,55 @@ export default function Navbar() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [courierApproval, setCourierApproval] = useState<string>('pending');
 
   const normalizedRole = String(role || 'guest').toLowerCase();
   const isLoggedIn = !loading && Boolean(user) && normalizedRole !== 'guest';
   const isAdmin = normalizedRole === 'admin' || normalizedRole === 'super_admin';
   const isCourier = normalizedRole === 'courier';
 
-  const smartOrderHref = isLoggedIn
-    ? '/requests'
-    : `/login?redirectTo=${encodeURIComponent('/requests')}`;
+  useEffect(() => {
+    if (!isLoggedIn || !isCourier || !user?.id) {
+      setCourierApproval('approved');
+      return;
+    }
+
+    const fallback = String(user.approvalStatus || 'pending').toLowerCase();
+    setCourierApproval(fallback === 'approved' ? 'approved' : 'pending');
+
+    let cancelled = false;
+    supabase
+      .from('profiles')
+      .select('approval_status, verification_status, courier_status')
+      .eq('id', user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        const raw = String(
+          data.approval_status || data.verification_status || data.courier_status || 'pending'
+        )
+          .trim()
+          .toLowerCase();
+        setCourierApproval(
+          raw === 'approved' || raw === 'active' || raw === 'verified' ? 'approved' : raw
+        );
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoggedIn, isCourier, user, supabase]);
+
+  const isApprovedCourier = isCourier && courierApproval === 'approved';
+  const isPendingCourier = isCourier && !isAdmin && !isApprovedCourier;
+
+  const homeHref = !isLoggedIn ? '/' : isAdmin ? '/admin' : '/hub';
+
+  const smartOrderHref = !isLoggedIn
+    ? `/login?redirectTo=${encodeURIComponent('/requests')}`
+    : isPendingCourier
+      ? '/account'
+      : '/requests';
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -145,9 +183,9 @@ export default function Navbar() {
 
   const exploreLinks = [
     {
-      href: '/',
+      href: homeHref,
       label: 'الرئيسية',
-      subtitle: 'نظرة عامة والوصول السريع',
+      subtitle: isLoggedIn ? 'لوحة حسابك والخدمات السريعة' : 'نظرة عامة والوصول السريع',
       icon: Home,
     },
     {
@@ -204,7 +242,7 @@ export default function Navbar() {
       ];
     }
 
-    if (isCourier) {
+    if (isApprovedCourier) {
       return [
         {
           href: '/messages',
@@ -219,6 +257,18 @@ export default function Navbar() {
           subtitle: 'حالة الاعتماد والملف الشخصي',
           icon: User,
           accent: 'text-teal-300',
+        },
+      ];
+    }
+
+    if (isPendingCourier) {
+      return [
+        {
+          href: '/account',
+          label: 'حالة طلب الانضمام والوثائق',
+          subtitle: 'بانتظار مراجعة واعتماد الإدارة',
+          icon: Hourglass,
+          accent: 'text-amber-300',
         },
       ];
     }
@@ -251,13 +301,15 @@ export default function Navbar() {
         accent: 'text-emerald-300',
       },
     ];
-  }, [isAdmin, isCourier, isLoggedIn]);
+  }, [isAdmin, isApprovedCourier, isPendingCourier, isLoggedIn]);
 
   const roleBadgeLabel = isAdmin
     ? 'مدير النظام'
-    : isCourier
+    : isApprovedCourier
       ? 'مندوب معتمد'
-      : 'حساب مريض';
+      : isPendingCourier
+        ? 'بانتظار الاعتماد'
+        : 'حساب مريض';
 
   const userInitials = (user?.fullName || 'م')
     .trim()
@@ -273,7 +325,7 @@ export default function Navbar() {
         className="sticky top-0 z-50 w-full bg-[#05080f]/85 backdrop-blur-2xl border-b border-white/[0.08] shadow-[0_10px_35px_rgba(0,0,0,0.55)]"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-3 group shrink-0">
+          <Link href={homeHref} className="flex items-center gap-3 group shrink-0">
             <div className="relative group-hover:scale-105 transition-transform">
               <BrandLogo />
               <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#05080f]" />
@@ -297,7 +349,7 @@ export default function Navbar() {
               const isActive = pathname === item.href;
               return (
                 <Link
-                  key={item.href}
+                  key={item.label}
                   href={item.href}
                   className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${
                     isActive
@@ -316,10 +368,23 @@ export default function Navbar() {
             {!isAdmin && (
               <Link
                 href={smartOrderHref}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-xs font-black transition"
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-black transition ${
+                  isPendingCourier
+                    ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/40 text-amber-200'
+                    : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-400/40 text-cyan-200'
+                }`}
               >
-                <Pill className="w-3.5 h-3.5 text-cyan-300" />
-                <span>{isCourier ? 'لوحة التوصيل' : 'طلب دواء'}</span>
+                {isPendingCourier ? (
+                  <>
+                    <Hourglass className="w-3.5 h-3.5 text-amber-300" />
+                    <span>بانتظار موافقة الإدارة</span>
+                  </>
+                ) : (
+                  <>
+                    <Pill className="w-3.5 h-3.5 text-cyan-300" />
+                    <span>{isApprovedCourier ? 'لوحة التوصيل' : 'طلب دواء'}</span>
+                  </>
+                )}
               </Link>
             )}
 
@@ -445,7 +510,7 @@ export default function Navbar() {
         >
           <div className="px-5 py-4 bg-[#05080f]/95 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
             <Link
-              href="/"
+              href={homeHref}
               onClick={() => setMobileMenuOpen(false)}
               className="flex items-center gap-3"
             >
@@ -500,9 +565,11 @@ export default function Navbar() {
                     className={`px-2.5 py-1 rounded-full text-[10px] font-black shrink-0 border ${
                       isAdmin
                         ? 'bg-amber-500/20 border-amber-400/45 text-amber-200'
-                        : isCourier
+                        : isApprovedCourier
                           ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200'
-                          : 'bg-cyan-500/20 border-cyan-400/45 text-cyan-200'
+                          : isPendingCourier
+                            ? 'bg-amber-500/20 border-amber-400/45 text-amber-200'
+                            : 'bg-cyan-500/20 border-cyan-400/45 text-cyan-200'
                     }`}
                   >
                     {roleBadgeLabel}
@@ -574,7 +641,7 @@ export default function Navbar() {
                   const isActive = pathname === item.href;
                   return (
                     <Link
-                      key={item.href}
+                      key={item.label}
                       href={item.href}
                       onClick={() => setMobileMenuOpen(false)}
                       className={`flex items-center justify-between gap-3 p-3 rounded-2xl border transition ${
@@ -673,14 +740,26 @@ export default function Navbar() {
                     className="p-3.5 rounded-2xl bg-gradient-to-br from-cyan-500/20 to-teal-500/10 border border-cyan-400/45 hover:border-cyan-300 transition space-y-2"
                   >
                     <div className="w-9 h-9 rounded-xl bg-cyan-400 text-slate-950 flex items-center justify-center shadow-md">
-                      <Pill className="w-4 h-4" />
+                      {isPendingCourier ? (
+                        <Hourglass className="w-4 h-4" />
+                      ) : (
+                        <Pill className="w-4 h-4" />
+                      )}
                     </div>
                     <div>
                       <div className="text-xs font-black text-white">
-                        {isCourier ? 'لوحة الرحلات' : 'طلب دواء الآن'}
+                        {isPendingCourier
+                          ? 'حالة الاعتماد'
+                          : isApprovedCourier
+                            ? 'لوحة الرحلات'
+                            : 'طلب دواء الآن'}
                       </div>
                       <div className="text-[10px] text-cyan-200/80 mt-0.5">
-                        {isCourier ? 'قبول طلبات التوصيل' : 'إرفاق راشيتا أو اسم دواء'}
+                        {isPendingCourier
+                          ? 'بانتظار موافقة الإدارة'
+                          : isApprovedCourier
+                            ? 'قبول طلبات التوصيل'
+                            : 'إرفاق راشيتا أو اسم دواء'}
                       </div>
                     </div>
                   </Link>
@@ -729,11 +808,17 @@ export default function Navbar() {
       >
         <div className="grid grid-cols-4 gap-1 max-w-md mx-auto">
           {[
-            { href: '/', label: 'الرئيسية', icon: Home },
+            { href: homeHref, label: 'الرئيسية', icon: Home },
             { href: '/pharmacies', label: 'الصيدليات', icon: Building2 },
             {
               href: smartOrderHref,
-              label: isAdmin ? 'الإدارة' : isCourier ? 'الرحلات' : 'طلب دواء',
+              label: isAdmin
+                ? 'الإدارة'
+                : isPendingCourier
+                  ? 'حسابي'
+                  : isApprovedCourier
+                    ? 'الرحلات'
+                    : 'طلب دواء',
               icon: isAdmin ? ShieldCheck : Pill,
               overrideHref: isAdmin ? '/admin' : smartOrderHref,
             },
