@@ -329,8 +329,8 @@ export default function WelcomePage() {
         className="pointer-events-none absolute -top-36 left-1/2 -translate-x-1/2 w-[46rem] h-[22rem] rounded-full bg-cyan-500/[0.06] blur-[150px] z-0"
       />
 
-      {/* 1. الترويسة وبوابتي الدخول (يمين: طالب دواء | يسار: ديليفري) */}
-      <section className="relative z-10 max-w-5xl mx-auto w-full text-center pt-8 sm:pt-12 pb-6 px-4 space-y-6">
+      {/* 1. الترويسة التعريفية للمنظمة */}
+      <section className="relative z-10 max-w-5xl mx-auto w-full text-center pt-8 sm:pt-12 pb-4 px-4 space-y-5">
         <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#07111e]/90 border border-cyan-500/20 shadow-md">
           <Globe className="w-3.5 h-3.5 text-cyan-400" />
           <span className="text-[11px] sm:text-xs font-extrabold text-slate-300">
@@ -355,102 +355,10 @@ export default function WelcomePage() {
         <p className="max-w-2xl mx-auto text-xs sm:text-sm text-slate-400 font-medium leading-relaxed">
           نربط المرضى بالصيدليات المناوبة ومندوبي التوصيل المعتمدين في بيئة تشغيلية موثوقة تضمن سرعة الاستجابة وسلامة التسليم على مدار الساعة.
         </p>
-
-        <div className="pt-4 grid grid-cols-1 md:grid-cols-2 gap-5 text-right">
-          {/* البطاقة الأولى (يمين): دخول كطالب دواء */}
-          <Link
-            href={patientHref}
-            onClick={() => handleSelectRole('patient')}
-            className="group relative overflow-hidden rounded-[24px] bg-gradient-to-bl from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-emerald-400/60 border border-emerald-400/25 p-6 flex items-center justify-between gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300"
-          >
-            <div className="flex-1 min-w-0 space-y-3 z-10">
-              <div className="flex items-center gap-2">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 flex items-center justify-center">
-                  <Pill className="w-5 h-5" />
-                </div>
-                {isLoggedIn && !isCourier && (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-300 bg-emerald-500/15 px-2.5 py-1 rounded-full">
-                    <CheckCircle2 className="w-3 h-3" />
-                    <span>حسابك الحالي</span>
-                  </span>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <h2 className="text-lg sm:text-xl font-black text-white group-hover:text-emerald-300 transition-colors">
-                  دخول كطالب دواء
-                </h2>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  اطلب دواءك أو وصفتك الطبية وتعرّف على أقرب صيدلية مناوبة مفتوحة الآن.
-                </p>
-              </div>
-
-              <div className="pt-1 inline-flex items-center gap-1.5 text-xs font-black text-emerald-300 group-hover:-translate-x-1 transition-transform">
-                <span>الدخول لطلب الدواء</span>
-                <ArrowLeft className="w-3.5 h-3.5" />
-              </div>
-            </div>
-
-            <Transparent3DAsset
-              baseName="welcome-patient-3d"
-              fallbackSrc="/hero-3d.jpg"
-              alt="طلب الدواء والوصفات الطبية"
-              className="w-32 h-32 sm:w-36 sm:h-36 shrink-0"
-              imgClassName="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
-              floatClassName="sp-float-alt"
-              fallbackIcon={Pill}
-            />
-          </Link>
-
-          {/* البطاقة الثانية (يسار): دخول كديليفري */}
-          <Link
-            href={deliveryHref}
-            onClick={() => handleSelectRole('courier')}
-            className="group relative overflow-hidden rounded-[24px] bg-gradient-to-bl from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-cyan-400/60 border border-cyan-400/25 p-6 flex items-center justify-between gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300"
-          >
-            <div className="flex-1 min-w-0 space-y-3 z-10">
-              <div className="flex items-center gap-2">
-                <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 flex items-center justify-center">
-                  <Truck className="w-5 h-5" />
-                </div>
-                {isLoggedIn && isCourier && (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-black text-cyan-300 bg-cyan-500/15 px-2.5 py-1 rounded-full">
-                    <CheckCircle2 className="w-3 h-3" />
-                    <span>حسابك الحالي</span>
-                  </span>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <h2 className="text-lg sm:text-xl font-black text-white group-hover:text-cyan-300 transition-colors">
-                  دخول كديليفري
-                </h2>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  استقبل طلبات التوصيل الطبي القريبة من موقعك وتابع مهامك المعتمدة.
-                </p>
-              </div>
-
-              <div className="pt-1 inline-flex items-center gap-1.5 text-xs font-black text-cyan-300 group-hover:-translate-x-1 transition-transform">
-                <span>الدخول إلى بوابة الديليفري</span>
-                <ArrowLeft className="w-3.5 h-3.5" />
-              </div>
-            </div>
-
-            <Transparent3DAsset
-              baseName="welcome-delivery-3d"
-              fallbackSrc="/card-delivery-3d.jpg"
-              alt="لوجستيات التوصيل الطبي والديليفري"
-              className="w-32 h-32 sm:w-36 sm:h-36 shrink-0"
-              imgClassName="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
-              floatClassName="sp-float-slow"
-              fallbackIcon={Truck}
-            />
-          </Link>
-        </div>
       </section>
 
-      {/* 2. نطاق الأعمال: كيف تعمل المنظومة؟ */}
-      <section className="relative z-10 max-w-5xl mx-auto w-full py-8 px-4 space-y-5">
+      {/* 2. نطاق الأعمال: كيف تعمل المنظومة؟ (في الأعلى للتعريف بالمنظمة) */}
+      <section className="relative z-10 max-w-5xl mx-auto w-full py-6 px-4 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-white/[0.08] pb-4">
           <div>
             <span className="text-[11px] font-black tracking-wider text-cyan-400">
@@ -546,8 +454,117 @@ export default function WelcomePage() {
         </div>
       </section>
 
-      {/* 3. الشريط السفلي للوصول السريع والمؤشرات */}
-      <footer className="relative z-10 max-w-5xl mx-auto w-full px-4 pb-8">
+      {/* 3. بوابتي الدخول (في الأسفل لمن يرغب بالدخول كطالب دواء أو ديليفري) */}
+      <section className="relative z-10 max-w-5xl mx-auto w-full py-6 px-4 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-white/[0.08] pb-4">
+          <div>
+            <span className="text-[11px] font-black tracking-wider text-emerald-400">
+              بوابات الدخول
+            </span>
+            <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5">
+              اختر مسارك للبدء
+            </h2>
+          </div>
+          <p className="text-xs text-slate-400 font-medium">
+            سجّل الدخول كطالب دواء أو كمندوب توصيل معتمد.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-right">
+          {/* البطاقة الأولى (يمين): دخول كطالب دواء */}
+          <Link
+            href={patientHref}
+            onClick={() => handleSelectRole('patient')}
+            className="group relative overflow-hidden rounded-[24px] bg-gradient-to-bl from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-emerald-400/60 border border-emerald-400/25 p-6 flex items-center justify-between gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300"
+          >
+            <div className="flex-1 min-w-0 space-y-3 z-10">
+              <div className="flex items-center gap-2">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 flex items-center justify-center">
+                  <Pill className="w-5 h-5" />
+                </div>
+                {isLoggedIn && !isCourier && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-300 bg-emerald-500/15 px-2.5 py-1 rounded-full">
+                    <CheckCircle2 className="w-3 h-3" />
+                    <span>حسابك الحالي</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <h3 className="text-lg sm:text-xl font-black text-white group-hover:text-emerald-300 transition-colors">
+                  دخول كطالب دواء
+                </h3>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  اطلب دواءك أو وصفتك الطبية وتعرّف على أقرب صيدلية مناوبة مفتوحة الآن.
+                </p>
+              </div>
+
+              <div className="pt-1 inline-flex items-center gap-1.5 text-xs font-black text-emerald-300 group-hover:-translate-x-1 transition-transform">
+                <span>الدخول لطلب الدواء</span>
+                <ArrowLeft className="w-3.5 h-3.5" />
+              </div>
+            </div>
+
+            <Transparent3DAsset
+              baseName="welcome-patient-3d"
+              fallbackSrc="/hero-3d.jpg"
+              alt="طلب الدواء والوصفات الطبية"
+              className="w-32 h-32 sm:w-36 sm:h-36 shrink-0"
+              imgClassName="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
+              floatClassName="sp-float-alt"
+              fallbackIcon={Pill}
+            />
+          </Link>
+
+          {/* البطاقة الثانية (يسار): دخول كديليفري */}
+          <Link
+            href={deliveryHref}
+            onClick={() => handleSelectRole('courier')}
+            className="group relative overflow-hidden rounded-[24px] bg-gradient-to-bl from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-cyan-400/60 border border-cyan-400/25 p-6 flex items-center justify-between gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300"
+          >
+            <div className="flex-1 min-w-0 space-y-3 z-10">
+              <div className="flex items-center gap-2">
+                <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 flex items-center justify-center">
+                  <Truck className="w-5 h-5" />
+                </div>
+                {isLoggedIn && isCourier && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-black text-cyan-300 bg-cyan-500/15 px-2.5 py-1 rounded-full">
+                    <CheckCircle2 className="w-3 h-3" />
+                    <span>حسابك الحالي</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <h3 className="text-lg sm:text-xl font-black text-white group-hover:text-cyan-300 transition-colors">
+                  دخول كديليفري
+                </h3>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  استقبل طلبات التوصيل الطبي القريبة من موقعك وتابع مهامك المعتمدة.
+                </p>
+              </div>
+
+              <div className="pt-1 inline-flex items-center gap-1.5 text-xs font-black text-cyan-300 group-hover:-translate-x-1 transition-transform">
+                <span>الدخول إلى بوابة الديليفري</span>
+                <ArrowLeft className="w-3.5 h-3.5" />
+              </div>
+            </div>
+
+            <Transparent3DAsset
+              baseName="welcome-delivery-3d"
+              fallbackSrc="/card-delivery-3d.jpg"
+              alt="لوجستيات التوصيل الطبي والديليفري"
+              className="w-32 h-32 sm:w-36 sm:h-36 shrink-0"
+              imgClassName="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
+              floatClassName="sp-float-slow"
+              fallbackIcon={Truck}
+            />
+          </Link>
+        </div>
+      </section>
+
+      {/* 4. الشريط السفلي للوصول السريع والمؤشرات */}
+      <footer className="relative z-10 max-w-5xl mx-auto w-full px-4 pt-4 pb-8">
         <div className="rounded-2xl bg-[#070e19]/90 border border-white/10 px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 text-xs">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 font-bold text-slate-300">
             <span className="inline-flex items-center gap-2">
