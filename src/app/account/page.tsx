@@ -1,4 +1,3 @@
-=== C:\smart-pharmacy\src\app\account\page.tsx ===
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -33,6 +32,8 @@ import {
   KeyRound,
   Fingerprint,
   CalendarCheck2,
+  Hourglass,
+  Ban,
 } from 'lucide-react';
 import ChangePasswordModal from '@/components/ChangePasswordModal';
 
@@ -44,149 +45,149 @@ const PRIMARY_ADMIN_EMAIL = 'aborame5230200@icloud.com';
 const TURKEY_DISTRICTS: Record<string, string[]> = {
   Bursa: [
     'Osmangazi',
-    'Nilأ¼fer',
-    'Yؤ±ldؤ±rؤ±m',
-    'ؤ°negأ¶l',
+    'Nilüfer',
+    'Yıldırım',
+    'İnegöl',
     'Gemlik',
     'Mudanya',
-    'Gأ¼rsu',
+    'Gürsu',
     'Kestel',
     'Karacabey',
-    'Mustafakemalpaإںa',
+    'Mustafakemalpaşa',
     'Orhangazi',
-    'Yeniإںehir',
-    'ؤ°znik',
+    'Yenişehir',
+    'İznik',
     'Orhaneli',
     'Keles',
-    'Bأ¼yأ¼korhan',
-    'Harmancؤ±k',
+    'Büyükorhan',
+    'Harmancık',
   ],
-  ؤ°stanbul: [
+  İstanbul: [
     'Fatih',
     'Esenyurt',
-    'Baإںakإںehir',
-    'Baؤںcؤ±lar',
-    'Kأ¼أ§أ¼kأ§ekmece',
-    'Bahأ§elievler',
-    'أœmraniye',
-    'Kadؤ±kأ¶y',
-    'أœskأ¼dar',
+    'Başakşehir',
+    'Bağcılar',
+    'Küçükçekmece',
+    'Bahçelievler',
+    'Ümraniye',
+    'Kadıköy',
+    'Üsküdar',
     'Pendik',
-    'Avcؤ±lar',
+    'Avcılar',
     'Zeytinburnu',
-    'إ‍iإںli',
-    'Beylikdأ¼zأ¼',
+    'Şişli',
+    'Beylikdüzü',
     'Sultangazi',
-    'Gaziosmanpaإںa',
+    'Gaziosmanpaşa',
     'Maltepe',
     'Kartal',
-    'Ataإںehir',
-    'Sarؤ±yer',
-    'Beإںiktaإں',
-    'Bakؤ±rkأ¶y',
+    'Ataşehir',
+    'Sarıyer',
+    'Beşiktaş',
+    'Bakırköy',
   ],
   Ankara: [
-    'أ‡ankaya',
-    'Keأ§iأ¶ren',
+    'Çankaya',
+    'Keçiören',
     'Yenimahalle',
     'Mamak',
     'Etimesgut',
     'Sincan',
-    'Altؤ±ndaؤں',
+    'Altındağ',
     'Pursaklar',
-    'Gأ¶lbaإںؤ±',
-    'Polatlؤ±',
+    'Gölbaşı',
+    'Polatlı',
   ],
-  ؤ°zmir: [
+  İzmir: [
     'Konak',
     'Bornova',
-    'Karإںؤ±yaka',
+    'Karşıyaka',
     'Buca',
-    'أ‡iؤںli',
-    'Bayraklؤ±',
+    'Çiğli',
+    'Bayraklı',
     'Gaziemir',
-    'Torbalؤ±',
+    'Torbalı',
     'Menemen',
-    'Balأ§ova',
+    'Balçova',
   ],
-  Gaziantep: ['إ‍ahinbey', 'إ‍ehitkamil', 'Nizip', 'ؤ°slahiye', 'Oؤںuzeli', 'Araban'],
-  Mersin: ['Yeniإںehir', 'Mezitli', 'Toroslar', 'Akdeniz', 'Tarsus', 'Erdemli', 'Silifke'],
-  Adana: ['Seyhan', 'أ‡ukurova', 'Yأ¼reؤںir', 'Sarؤ±أ§am', 'Ceyhan', 'Kozan'],
-  Hatay: ['Antakya', 'ؤ°skenderun', 'Defne', 'Reyhanlؤ±', 'Kؤ±rؤ±khan', 'Samandaؤں', 'Dأ¶rtyol'],
-  إ‍anlؤ±urfa: ['Haliliye', 'Eyyأ¼biye', 'Karakأ¶prأ¼', 'Siverek', 'Viranإںehir', 'Suruأ§'],
-  Konya: ['Selأ§uklu', 'Meram', 'Karatay', 'Ereؤںli', 'Akإںehir', 'Beyإںehir'],
-  Antalya: ['Muratpaإںa', 'Kepez', 'Konyaaltؤ±', 'Alanya', 'Manavgat', 'Serik'],
-  Kocaeli: ['ؤ°zmit', 'Gebze', 'Darؤ±ca', 'Kأ¶rfez', 'Gأ¶lcأ¼k', 'Kartepe', 'أ‡ayؤ±rova'],
-  Sakarya: ['Adapazarؤ±', 'Serdivan', 'Erenler', 'Akyazؤ±', 'Hendek', 'Karasu'],
-  Kayseri: ['Melikgazi', 'Kocasinan', 'Talas', 'Develi', 'ؤ°ncesu'],
-  Eskiإںehir: ['Odunpazarؤ±', 'Tepebaإںؤ±', 'Sivrihisar'],
-  Samsun: ['ؤ°lkadؤ±m', 'Atakum', 'Canik', 'Bafra', 'أ‡arإںamba'],
-  Trabzon: ['Ortahisar', 'Akأ§aabat', 'Yomra', 'Araklؤ±', 'Of'],
-  Diyarbakؤ±r: ['Baؤںlar', 'Kayapؤ±nar', 'Yeniإںehir', 'Sur', 'Ergani'],
-  Kahramanmaraإں: ['Onikiإںubat', 'Dulkadiroؤںlu', 'Elbistan', 'Afإںin'],
-  Malatya: ['Battalgazi', 'Yeإںilyurt', 'Doؤںanإںehir'],
+  Gaziantep: ['Şahinbey', 'Şehitkamil', 'Nizip', 'İslahiye', 'Oğuzeli', 'Araban'],
+  Mersin: ['Yenişehir', 'Mezitli', 'Toroslar', 'Akdeniz', 'Tarsus', 'Erdemli', 'Silifke'],
+  Adana: ['Seyhan', 'Çukurova', 'Yüreğir', 'Sarıçam', 'Ceyhan', 'Kozan'],
+  Hatay: ['Antakya', 'İskenderun', 'Defne', 'Reyhanlı', 'Kırıkhan', 'Samandağ', 'Dörtyol'],
+  Şanlıurfa: ['Haliliye', 'Eyyübiye', 'Karaköprü', 'Siverek', 'Viranşehir', 'Suruç'],
+  Konya: ['Selçuklu', 'Meram', 'Karatay', 'Ereğli', 'Akşehir', 'Beyşehir'],
+  Antalya: ['Muratpaşa', 'Kepez', 'Konyaaltı', 'Alanya', 'Manavgat', 'Serik'],
+  Kocaeli: ['İzmit', 'Gebze', 'Darıca', 'Körfez', 'Gölcük', 'Kartepe', 'Çayırova'],
+  Sakarya: ['Adapazarı', 'Serdivan', 'Erenler', 'Akyazı', 'Hendek', 'Karasu'],
+  Kayseri: ['Melikgazi', 'Kocasinan', 'Talas', 'Develi', 'İncesu'],
+  Eskişehir: ['Odunpazarı', 'Tepebaşı', 'Sivrihisar'],
+  Samsun: ['İlkadım', 'Atakum', 'Canik', 'Bafra', 'Çarşamba'],
+  Trabzon: ['Ortahisar', 'Akçaabat', 'Yomra', 'Araklı', 'Of'],
+  Diyarbakır: ['Bağlar', 'Kayapınar', 'Yenişehir', 'Sur', 'Ergani'],
+  Kahramanmaraş: ['Onikişubat', 'Dulkadiroğlu', 'Elbistan', 'Afşin'],
+  Malatya: ['Battalgazi', 'Yeşilyurt', 'Doğanşehir'],
 };
 
 const ALL_TURKEY_CITIES = Array.from(
   new Set([
     ...Object.keys(TURKEY_DISTRICTS),
-    'Adؤ±yaman',
+    'Adıyaman',
     'Afyonkarahisar',
-    'Aؤںrؤ±',
+    'Ağrı',
     'Aksaray',
     'Amasya',
     'Ardahan',
     'Artvin',
-    'Aydؤ±n',
-    'Balؤ±kesir',
-    'Bartؤ±n',
+    'Aydın',
+    'Balıkesir',
+    'Bartın',
     'Batman',
     'Bayburt',
     'Bilecik',
-    'Bingأ¶l',
+    'Bingöl',
     'Bitlis',
     'Bolu',
     'Burdur',
-    'أ‡anakkale',
-    'أ‡ankؤ±rؤ±',
-    'أ‡orum',
+    'Çanakkale',
+    'Çankırı',
+    'Çorum',
     'Denizli',
-    'Dأ¼zce',
+    'Düzce',
     'Edirne',
-    'Elazؤ±ؤں',
+    'Elazığ',
     'Erzincan',
     'Erzurum',
     'Giresun',
-    'Gأ¼mأ¼إںhane',
+    'Gümüşhane',
     'Hakkari',
-    'Iؤںdؤ±r',
+    'Iğdır',
     'Isparta',
-    'Karabأ¼k',
+    'Karabük',
     'Karaman',
     'Kars',
     'Kastamonu',
-    'Kؤ±rؤ±kkale',
-    'Kؤ±rklareli',
-    'Kؤ±rإںehir',
+    'Kırıkkale',
+    'Kırklareli',
+    'Kırşehir',
     'Kilis',
-    'Kأ¼tahya',
+    'Kütahya',
     'Manisa',
     'Mardin',
-    'Muؤںla',
-    'Muإں',
-    'Nevإںehir',
-    'Niؤںde',
+    'Muğla',
+    'Muş',
+    'Nevşehir',
+    'Niğde',
     'Ordu',
     'Osmaniye',
     'Rize',
     'Siirt',
     'Sinop',
     'Sivas',
-    'إ‍ؤ±rnak',
-    'Tekirdaؤں',
+    'Şırnak',
+    'Tekirdağ',
     'Tokat',
     'Tunceli',
-    'Uإںak',
+    'Uşak',
     'Van',
     'Yalova',
     'Yozgat',
@@ -240,7 +241,7 @@ async function compressAvatarImage(file: Blob, maxDimension = 400): Promise<Blob
       const ctx = canvas.getContext('2d');
 
       if (!ctx) {
-        reject(new Error('طھط¹ط°ط± طھظ‡ظٹط¦ط© ط£ط¯ط§ط© ظ…ط¹ط§ظ„ط¬ط© ط§ظ„طµظˆط±ط©'));
+        reject(new Error('تعذر تهيئة أداة معالجة الصورة'));
         return;
       }
 
@@ -248,7 +249,7 @@ async function compressAvatarImage(file: Blob, maxDimension = 400): Promise<Blob
       canvas.toBlob(
         (blob) => {
           if (blob) resolve(blob);
-          else reject(new Error('ظپط´ظ„ ط¶ط؛ط· ط§ظ„طµظˆط±ط©'));
+          else reject(new Error('فشل ضغط الصورة'));
         },
         'image/jpeg',
         0.85
@@ -257,7 +258,7 @@ async function compressAvatarImage(file: Blob, maxDimension = 400): Promise<Blob
 
     img.onerror = () => {
       URL.revokeObjectURL(imageUrl);
-      reject(new Error('ط§ظ„ظ…ظ„ظپ ط§ظ„ظ…ط­ط¯ط¯ ظ„ظٹط³ طµظˆط±ط© طµط§ظ„ط­ط©'));
+      reject(new Error('الملف المحدد ليس صورة صالحة'));
     };
 
     img.src = imageUrl;
@@ -287,7 +288,10 @@ export default function AccountPage() {
   const [districtColumn, setDistrictColumn] = useState<string>('district');
 
   const [role, setRole] = useState<'patient' | 'courier' | 'admin'>('patient');
-  const [approvalStatus, setApprovalStatus] = useState<string>('approved');
+  const [approvalStatus, setApprovalStatus] = useState<'approved' | 'pending' | 'rejected'>(
+    'pending'
+  );
+  const [rejectionReason, setRejectionReason] = useState<string>('');
   const [trialEndsAt, setTrialEndsAt] = useState<string | null>(null);
   const [subscriptionStatus, setSubscriptionStatus] = useState<string | null>(null);
 
@@ -354,7 +358,7 @@ export default function AccountPage() {
     return () => stopCameraStream();
   }, [stopCameraStream]);
 
-  // ظ…ظ†ط­ 7 ط£ظٹط§ظ… ظ…ط¬ط§ظ†ظٹط© طھظ„ظ‚ط§ط¦ظٹط§ظ‹ ظ„ظ„ظ…ظ†ط¯ظˆط¨ ط§ظ„ط¬ط¯ظٹط¯ ظپظٹ ظ‚ط§ط¹ط¯ط© ط§ظ„ط¨ظٹط§ظ†ط§طھ ط¥ط°ط§ ظ„ظ… طھظڈظ…ظ†ط­ ظ„ظ‡ ظ…ط³ط¨ظ‚ط§ظ‹
+  // منح 7 أيام مجانية تلقائياً فقط بعد اعتماد المندوب من الإدارة
   const grantInitialSevenDayTrial = useCallback(
     async (
       targetUserId: string,
@@ -386,7 +390,7 @@ export default function AccountPage() {
           }
         }
       } catch {
-        // ط§ظ„ط­ظپط§ط¸ ط¹ظ„ظ‰ ط§ظ„طھظپط¹ظٹظ„ ط§ظ„ظ…ط­ظ„ظٹ ط¹ظ†ط¯ طھط¹ط°ط± ط§ظ„طھط­ط¯ظٹط« ط§ظ„ظ…ط¨ط§ط´ط±
+        // الحفاظ على التفعيل المحلي عند تعذر التحديث المباشر
       }
 
       return trialEndIso;
@@ -440,8 +444,27 @@ export default function AccountPage() {
         setFullName(profile.full_name || user.user_metadata?.full_name || '');
         setPhone(profile.phone || '');
         setAvatarUrl(profile.avatar_url || '');
-        const currentApproval = String(profile.approval_status || 'approved');
-        setApprovalStatus(currentApproval);
+        setRejectionReason(String(profile.rejection_reason || ''));
+
+        const rawApproval = String(
+          profile.approval_status ||
+            profile.verification_status ||
+            profile.courier_status ||
+            (strictRole === 'courier' ? 'pending' : 'approved')
+        )
+          .trim()
+          .toLowerCase();
+
+        const normalizedApproval: 'approved' | 'pending' | 'rejected' =
+          rawApproval === 'approved' || rawApproval === 'active' || rawApproval === 'verified'
+            ? 'approved'
+            : rawApproval === 'rejected' ||
+                rawApproval === 'suspended' ||
+                rawApproval === 'banned'
+              ? 'rejected'
+              : 'pending';
+
+        setApprovalStatus(normalizedApproval);
 
         const rawSubStatus = String(profile.subscription_status || '')
           .trim()
@@ -449,22 +472,22 @@ export default function AccountPage() {
         let resolvedExpiry: string | null =
           profile.trial_ends_at || profile.subscription_expires_at || null;
 
-        if (
-          strictRole === 'courier' &&
-          !resolvedExpiry &&
-          rawSubStatus !== 'expired' &&
-          rawSubStatus !== 'active' &&
-          currentApproval !== 'rejected'
-        ) {
-          resolvedExpiry = await grantInitialSevenDayTrial(
-            user.id,
-            profile as Record<string, unknown>
-          );
-          setTrialEndsAt(resolvedExpiry);
-          setSubscriptionStatus('trial');
+        // لا تُمنح الـ 7 أيام المجانية إلا بعد موافقة الإدارة على المندوب
+        if (strictRole === 'courier' && normalizedApproval === 'approved') {
+          if (!resolvedExpiry && rawSubStatus !== 'expired' && rawSubStatus !== 'active') {
+            resolvedExpiry = await grantInitialSevenDayTrial(
+              user.id,
+              profile as Record<string, unknown>
+            );
+            setTrialEndsAt(resolvedExpiry);
+            setSubscriptionStatus('trial');
+          } else {
+            setTrialEndsAt(resolvedExpiry);
+            setSubscriptionStatus(profile.subscription_status || null);
+          }
         } else {
-          setTrialEndsAt(resolvedExpiry);
-          setSubscriptionStatus(profile.subscription_status || null);
+          setTrialEndsAt(null);
+          setSubscriptionStatus(null);
         }
 
         if ('default_city' in profile) {
@@ -490,11 +513,9 @@ export default function AccountPage() {
         }
       } else {
         setFullName(user.user_metadata?.full_name || '');
-        if (strictRole === 'courier') {
-          const fallbackTrial = await grantInitialSevenDayTrial(user.id, null);
-          setTrialEndsAt(fallbackTrial);
-          setSubscriptionStatus('trial');
-        }
+        setApprovalStatus(strictRole === 'courier' ? 'pending' : 'approved');
+        setTrialEndsAt(null);
+        setSubscriptionStatus(null);
       }
     } finally {
       setLoading(false);
@@ -505,21 +526,21 @@ export default function AccountPage() {
     loadAccountData();
   }, [loadAccountData]);
 
-  // ظ…ط²ط§ظ…ظ†ط© طھط§ط±ظٹط® ط§ظ†طھظ‡ط§ط، ط§ط´طھط±ط§ظƒ ط§ظ„ط¯ظٹظ„ظٹظپط±ظٹ ظ…ط­ظ„ظٹط§ظ‹ ظ„ط¥ط®ظپط§ط، ط£ظˆ ط¥ط¸ظ‡ط§ط± ط²ط± ط§ظ„طھظ†ط¨ظٹظ‡ ظپظٹ /hub ظپظˆط±ط§ظ‹
+  // مزامنة تاريخ انتهاء اشتراك المندوب المعتمد محلياً لإخفاء أو إظهار زر التنبيه في /hub فوراً
   useEffect(() => {
     if (!userId || role !== 'courier') return;
     const localKey = `sp_courier_sub_exp_${userId}`;
     try {
-      if (trialEndsAt) {
+      if (approvalStatus === 'approved' && trialEndsAt) {
         window.localStorage.setItem(localKey, trialEndsAt);
       } else {
         window.localStorage.removeItem(localKey);
       }
       window.dispatchEvent(new Event('sp_subscription_updated'));
     } catch {
-      // طھط¬ط§ظ‡ظ„
+      // تجاهل
     }
-  }, [userId, role, trialEndsAt]);
+  }, [userId, role, approvalStatus, trialEndsAt]);
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -527,7 +548,7 @@ export default function AccountPage() {
     try {
       await supabase.auth.signOut({ scope: 'global' });
     } catch {
-      // ط§ظ„ظ…طھط§ط¨ط¹ط© ظ„ظ…ط³ط­ ط§ظ„ظƒظˆظƒظٹط² ظˆط§ظ„ط¹ظˆط¯ط© ظ„ظ„ط¨ط¯ط§ظٹط©
+      // المتابعة لمسح الكوكيز والعودة للبداية
     } finally {
       clearAllAuthCookies();
       window.location.replace('/');
@@ -572,13 +593,13 @@ export default function AccountPage() {
       }
 
       setAvatarUrl(publicUrl);
-      setFeedback({ type: 'success', text: 'طھظ… طھط­ط¯ظٹط« ط§ظ„طµظˆط±ط© ط§ظ„ط´ط®طµظٹط© ط¨ظ†ط¬ط§ط­.' });
+      setFeedback({ type: 'success', text: 'تم تحديث الصورة الشخصية بنجاح.' });
     } catch (err: unknown) {
       setAvatarUrl(previousAvatar);
-      const msg = err instanceof Error ? err.message : 'طھط£ظƒط¯ ظ…ظ† ط¥ط¹ط¯ط§ط¯ ظˆط­ط¯ط© ط§ظ„طھط®ط²ظٹظ†.';
+      const msg = err instanceof Error ? err.message : 'تأكد من إعداد وحدة التخزين.';
       setFeedback({
         type: 'error',
-        text: `طھط¹ط°ط± ط±ظپط¹ ط§ظ„طµظˆط±ط©: ${msg}`,
+        text: `تعذر رفع الصورة: ${msg}`,
       });
     } finally {
       URL.revokeObjectURL(localPreview);
@@ -592,12 +613,12 @@ export default function AccountPage() {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      setFeedback({ type: 'error', text: 'ظٹط±ط¬ظ‰ ط§ط®طھظٹط§ط± ظ…ظ„ظپ طµظˆط±ط© طµط§ظ„ط­ (JPG ط£ظˆ PNG ط£ظˆ WebP).' });
+      setFeedback({ type: 'error', text: 'يرجى اختيار ملف صورة صالح (JPG أو PNG أو WebP).' });
       return;
     }
 
     if (file.size > 10 * 1024 * 1024) {
-      setFeedback({ type: 'error', text: 'ط­ط¬ظ… ط§ظ„طµظˆط±ط© ظٹطھط¬ط§ظˆط² ط§ظ„ط­ط¯ ط§ظ„ظ…ط³ظ…ظˆط­ (10 ظ…ظٹط¬ط§ط¨ط§ظٹطھ).' });
+      setFeedback({ type: 'error', text: 'حجم الصورة يتجاوز الحد المسموح (10 ميجابايت).' });
       return;
     }
 
@@ -627,7 +648,7 @@ export default function AccountPage() {
         });
         return;
       } catch {
-        // ط§ظ„ط§ظ†طھظ‚ط§ظ„ ظ„ظ…ط¯ط®ظ„ ط§ظ„ظƒط§ظ…ظٹط±ط§ ط§ظ„ط£طµظ„ظٹ
+        // الانتقال لمدخل الكاميرا الأصلي
       }
     }
 
@@ -683,10 +704,10 @@ export default function AccountPage() {
       }
 
       setAvatarUrl('');
-      setFeedback({ type: 'success', text: 'طھظ…طھ ط¥ط²ط§ظ„ط© ط§ظ„طµظˆط±ط© ط§ظ„ط´ط®طµظٹط©.' });
+      setFeedback({ type: 'success', text: 'تمت إزالة الصورة الشخصية.' });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'ط®ط·ط£ ط؛ظٹط± ظ…طھظˆظ‚ط¹';
-      setFeedback({ type: 'error', text: `طھط¹ط°ط± ط­ط°ظپ ط§ظ„طµظˆط±ط©: ${msg}` });
+      const msg = err instanceof Error ? err.message : 'خطأ غير متوقع';
+      setFeedback({ type: 'error', text: `تعذر حذف الصورة: ${msg}` });
     } finally {
       setUploadingAvatar(false);
     }
@@ -783,12 +804,12 @@ export default function AccountPage() {
       const { error } = await supabase.from('profiles').update(updateData).eq('id', userId);
 
       if (error) {
-        setFeedback({ type: 'error', text: `طھط¹ط°ط± ط­ظپط¸ ط§ظ„طھط؛ظٹظٹط±ط§طھ: ${error.message}` });
+        setFeedback({ type: 'error', text: `تعذر حفظ التغييرات: ${error.message}` });
       } else {
-        setFeedback({ type: 'success', text: 'طھظ… ط­ظپط¸ ط¥ط¹ط¯ط§ط¯ط§طھ ظ…ظ„ظپظƒ ط§ظ„ط´ط®طµظٹ ط¨ظ†ط¬ط§ط­.' });
+        setFeedback({ type: 'success', text: 'تم حفظ إعدادات ملفك الشخصي بنجاح.' });
       }
     } catch {
-      setFeedback({ type: 'error', text: 'ط­ط¯ط« ط®ط·ط£ ط؛ظٹط± ظ…طھظˆظ‚ط¹ ط£ط«ظ†ط§ط، ط§ظ„ط­ظپط¸طŒ ط­ط§ظˆظ„ ظ…ط±ط© ط£ط®ط±ظ‰.' });
+      setFeedback({ type: 'error', text: 'حدث خطأ غير متوقع أثناء الحفظ، حاول مرة أخرى.' });
     } finally {
       setSaving(false);
     }
@@ -811,7 +832,7 @@ export default function AccountPage() {
       if (data?.activated) {
         setPaymentFeedback({
           type: 'success',
-          text: 'طھظ… ط§ظ„طھط­ظ‚ظ‚ ظ…ظ† ط§ظ„ط¯ظپط¹ ظˆطھظپط¹ظٹظ„ ط§ط´طھط±ط§ظƒظƒ ط§ظ„ط´ظ‡ط±ظٹ ظ„ظ…ط¯ط© 30 ظٹظˆظ…ط§ظ‹ ط¨ظ†ط¬ط§ط­!',
+          text: 'تم التحقق من الدفع وتفعيل اشتراكك الشهري لمدة 30 يوماً بنجاح!',
         });
         await loadAccountData();
       } else {
@@ -820,13 +841,13 @@ export default function AccountPage() {
           text:
             data?.message ||
             data?.error ||
-            'ظ„ظ… ظٹطھظ… ط±طµط¯ ط¹ظ…ظ„ظٹط© ط¯ظپط¹ ط¬ط¯ظٹط¯ط© ط¨ط¹ط¯. ط£طھظ…ظ… ط§ظ„ط¯ظپط¹ ط¹ط¨ط± Shopier ط£ظˆظ„ط§ظ‹ ط¨ظ†ظپط³ ط§ظ„ط¨ط±ظٹط¯ ط£ظˆ ط§ظ„ظ‡ط§طھظپ.',
+            'لم يتم رصد عملية دفع جديدة بعد. أتمم الدفع عبر Shopier أولاً بنفس البريد أو الهاتف.',
         });
       }
     } catch {
       setPaymentFeedback({
         type: 'warning',
-        text: 'طھط¹ط°ط± ط§ظ„ط§طھطµط§ظ„ ط¨ط§ظ„ط®ط§ط¯ظ… ظ„ظ„طھط­ظ‚ظ‚ ظ…ظ† ط§ظ„ط¯ظپط¹طŒ ظٹط±ط¬ظ‰ ط§ظ„ظ…ط­ط§ظˆظ„ط© ط¨ط¹ط¯ ظ„ط­ط¸ط§طھ.',
+        text: 'تعذر الاتصال بالخادم للتحقق من الدفع، يرجى المحاولة بعد لحظات.',
       });
     } finally {
       setVerifyingPayment(false);
@@ -853,7 +874,7 @@ export default function AccountPage() {
       >
         <div className="w-9 h-9 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin" />
         <p className="text-xs sm:text-sm text-slate-400 font-medium">
-          ط¬ط§ط±ظٹ طھط­ظ…ظٹظ„ ط¨ظٹط§ظ†ط§طھ ط§ظ„ط­ط³ط§ط¨...
+          جاري تحميل بيانات الحساب...
         </p>
       </div>
     );
@@ -891,7 +912,7 @@ export default function AccountPage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-black text-white">
                 <Camera className="w-4 h-4 text-cyan-400" />
-                <span>ط§ظ„طھظ‚ط§ط· طµظˆط±ط© ط´ط®طµظٹط©</span>
+                <span>التقاط صورة شخصية</span>
               </div>
               <button
                 type="button"
@@ -925,7 +946,7 @@ export default function AccountPage() {
                 }}
                 className="flex-1 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition cursor-pointer"
               >
-                ط¥ظ„ط؛ط§ط،
+                إلغاء
               </button>
               <button
                 type="button"
@@ -933,7 +954,7 @@ export default function AccountPage() {
                 className="flex-[2] py-3 px-5 rounded-2xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:opacity-95 text-slate-950 text-xs sm:text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/25 transition cursor-pointer"
               >
                 <Aperture className="w-4 h-4" />
-                <span>ط§ظ„طھظ‚ط§ط· ظˆط­ظپط¸ ط§ظ„طµظˆط±ط©</span>
+                <span>التقاط وحفظ الصورة</span>
               </button>
             </div>
           </div>
@@ -963,8 +984,8 @@ export default function AccountPage() {
                   <LogOut className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-white">طھط£ظƒظٹط¯ طھط³ط¬ظٹظ„ ط§ظ„ط®ط±ظˆط¬</h3>
-                  <p className="text-[11px] text-slate-400 mt-0.5">ط¥ظ†ظ‡ط§ط، ط§ظ„ط¬ظ„ط³ط© ظˆط§ظ„ط¹ظˆط¯ط© ظ„ظ„ط¨ط¯ط§ظٹط©</p>
+                  <h3 className="text-base font-black text-white">تأكيد تسجيل الخروج</h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5">إنهاء الجلسة والعودة للبداية</p>
                 </div>
               </div>
               <button
@@ -978,7 +999,7 @@ export default function AccountPage() {
             </div>
 
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              ظ‡ظ„ ط£ظ†طھ ظ…طھط£ظƒط¯ ظ…ظ† ط±ط؛ط¨طھظƒ ظپظٹ طھط³ط¬ظٹظ„ ط§ظ„ط®ط±ظˆط¬ ظ…ظ† ط­ط³ط§ط¨ظƒ ط§ظ„ط­ط§ظ„ظٹ ظˆط§ظ„ط¹ظˆط¯ط© ط¥ظ„ظ‰ ط§ظ„طµظپط­ط© ط§ظ„ط±ط¦ظٹط³ظٹط©طں
+              هل أنت متأكد من رغبتك في تسجيل الخروج من حسابك الحالي والعودة إلى الصفحة الرئيسية؟
             </p>
 
             <div className="flex items-center gap-3 pt-1">
@@ -988,7 +1009,7 @@ export default function AccountPage() {
                 disabled={loggingOut}
                 className="flex-1 py-3 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-extrabold transition cursor-pointer disabled:opacity-50"
               >
-                ط¥ظ„ط؛ط§ط،
+                إلغاء
               </button>
               <button
                 type="button"
@@ -999,12 +1020,12 @@ export default function AccountPage() {
                 {loggingOut ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>ط¬ط§ط±ظٹ ط§ظ„ط®ط±ظˆط¬...</span>
+                    <span>جاري الخروج...</span>
                   </>
                 ) : (
                   <>
                     <LogOut className="w-4 h-4" />
-                    <span>ظ†ط¹ظ…طŒ طھط³ط¬ظٹظ„ ط§ظ„ط®ط±ظˆط¬</span>
+                    <span>نعم، تسجيل الخروج</span>
                   </>
                 )}
               </button>
@@ -1021,14 +1042,14 @@ export default function AccountPage() {
                 type="button"
                 onClick={() => !uploadingAvatar && setAvatarMenuOpen((prev) => !prev)}
                 disabled={uploadingAvatar}
-                aria-label="ط®ظٹط§ط±ط§طھ ط§ظ„طµظˆط±ط© ط§ظ„ط´ط®طµظٹط©"
+                aria-label="خيارات الصورة الشخصية"
                 className="group relative w-20 h-20 sm:w-24 sm:h-24 rounded-full p-[2.5px] bg-gradient-to-br from-cyan-400 via-teal-400 to-slate-700 shadow-lg shadow-cyan-500/15 block cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-400"
               >
                 <div className="w-full h-full rounded-full bg-[#09111e] overflow-hidden flex items-center justify-center relative">
                   {avatarUrl ? (
                     <img
                       src={avatarUrl}
-                      alt={fullName || 'ط§ظ„طµظˆط±ط© ط§ظ„ط´ط®طµظٹط©'}
+                      alt={fullName || 'الصورة الشخصية'}
                       className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                   ) : (
@@ -1049,8 +1070,8 @@ export default function AccountPage() {
                 type="button"
                 onClick={handleInstantCameraClick}
                 disabled={uploadingAvatar}
-                title="ط§ظ„طھظ‚ط§ط· طµظˆط±ط© ظپظˆط±ظٹط© ط¨ط§ظ„ظƒط§ظ…ظٹط±ط§"
-                aria-label="ط§ظ„طھظ‚ط§ط· طµظˆط±ط© ظپظˆط±ظٹط© ط¨ط§ظ„ظƒط§ظ…ظٹط±ط§"
+                title="التقاط صورة فورية بالكاميرا"
+                aria-label="التقاط صورة فورية بالكاميرا"
                 className="absolute bottom-0 left-0 z-10 w-8 h-8 rounded-full bg-cyan-400 hover:bg-cyan-300 active:scale-95 text-slate-950 border-2 border-[#0a101d] flex items-center justify-center shadow-lg transition cursor-pointer disabled:opacity-60"
               >
                 <Camera className="w-4 h-4" />
@@ -1069,7 +1090,7 @@ export default function AccountPage() {
                     </div>
 
                     <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between">
-                      <span className="text-xs font-extrabold text-slate-300">ط§ظ„طµظˆط±ط© ط§ظ„ط´ط®طµظٹط©</span>
+                      <span className="text-xs font-extrabold text-slate-300">الصورة الشخصية</span>
                       <button
                         type="button"
                         onClick={() => setAvatarMenuOpen(false)}
@@ -1091,7 +1112,7 @@ export default function AccountPage() {
                         <span className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 flex items-center justify-center shrink-0">
                           <ImagePlus className="w-4 h-4" />
                         </span>
-                        <span>{avatarUrl ? 'طھط؛ظٹظٹط± ط§ظ„طµظˆط±ط©' : 'ط§ط®طھظٹط§ط± طµظˆط±ط©'}</span>
+                        <span>{avatarUrl ? 'تغيير الصورة' : 'اختيار صورة'}</span>
                       </button>
 
                       {avatarUrl && (
@@ -1105,7 +1126,7 @@ export default function AccountPage() {
                             <span className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
                               <Trash2 className="w-4 h-4" />
                             </span>
-                            <span>ط­ط°ظپ ط§ظ„طµظˆط±ط©</span>
+                            <span>حذف الصورة</span>
                           </button>
                         </>
                       )}
@@ -1118,34 +1139,48 @@ export default function AccountPage() {
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-black text-white">
-                  {fullName || 'ط¥ط¹ط¯ط§ط¯ط§طھ ط§ظ„ظ…ظ„ظپ ط§ظ„ط´ط®طµظٹ'}
+                  {fullName || 'إعدادات الملف الشخصي'}
                 </h1>
 
                 {role === 'admin' && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-bold">
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>ط¥ط¯ط§ط±ط© ط§ظ„ظ…ظ†طµط©</span>
+                    <span>إدارة المنصة</span>
                   </span>
                 )}
 
                 {role === 'courier' && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-500/15 border border-teal-400/40 text-teal-300 text-[11px] font-bold">
                     <Truck className="w-3.5 h-3.5" />
-                    <span>ظ…ظ†ط¯ظˆط¨ طھظˆطµظٹظ„</span>
+                    <span>مندوب توصيل</span>
                   </span>
                 )}
 
                 {role === 'patient' && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 text-[11px] font-bold">
                     <HeartPulse className="w-3.5 h-3.5" />
-                    <span>ط¨ظˆط§ط¨ط© ط§ظ„ظ…ط±ظٹط¶</span>
+                    <span>بوابة المريض</span>
                   </span>
                 )}
 
                 {role === 'courier' && approvalStatus === 'approved' && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold">
                     <BadgeCheck className="w-3.5 h-3.5" />
-                    <span>ظ…ط¹طھظ…ط¯</span>
+                    <span>معتمد</span>
+                  </span>
+                )}
+
+                {role === 'courier' && approvalStatus === 'pending' && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] font-bold">
+                    <Hourglass className="w-3.5 h-3.5 animate-pulse" />
+                    <span>بانتظار موافقة الإدارة</span>
+                  </span>
+                )}
+
+                {role === 'courier' && approvalStatus === 'rejected' && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/40 text-rose-300 text-[11px] font-bold">
+                    <Ban className="w-3.5 h-3.5" />
+                    <span>مرفوض / موقوف</span>
                   </span>
                 )}
               </div>
@@ -1161,7 +1196,7 @@ export default function AccountPage() {
                   className="inline-flex items-center gap-1.5 text-[11px] font-mono text-slate-500 hover:text-cyan-300 transition cursor-pointer"
                 >
                   <Fingerprint className="w-3.5 h-3.5 text-cyan-400/80" />
-                  <span>ظ…ط¹ط±ظ‘ظپ ط§ظ„ط­ط³ط§ط¨: {shortAccountRef}</span>
+                  <span>معرّف الحساب: {shortAccountRef}</span>
                   {copiedField === 'ref' ? (
                     <Check className="w-3 h-3 text-emerald-400" />
                   ) : (
@@ -1177,14 +1212,71 @@ export default function AccountPage() {
               <MapPin className="w-3.5 h-3.5 text-cyan-400" />
               <span>
                 {city}
-                {district ? ` â€¢ ${district}` : ''}
+                {district ? ` • ${district}` : ''}
               </span>
             </span>
           </div>
         </div>
 
-        {/* ط¨ط·ط§ظ‚ط© ط§ظ„ط§ط´طھط±ط§ظƒ ط§ظ„ط´ظ‡ط±ظٹ ظ„ظ„ظ…ظ†ط¯ظˆط¨ (7 ط£ظٹط§ظ… ظ…ط¬ط§ظ†ظٹط© + ط§ظ„ط¯ظپط¹ ط§ظ„ظپظˆط±ظٹ ط¹ط¨ط± Shopier) */}
-        {role === 'courier' && (
+        {/* بطاقة حالة اعتماد المندوب قبل الموافقة الإدارية */}
+        {role === 'courier' && approvalStatus !== 'approved' && (
+          <div
+            className={`relative z-10 rounded-3xl border p-6 sm:p-7 shadow-2xl space-y-4 ${
+              approvalStatus === 'rejected'
+                ? 'bg-gradient-to-b from-rose-500/15 to-[#080e1a] border-rose-400/45'
+                : 'bg-gradient-to-b from-amber-500/15 to-[#080e1a] border-amber-400/45'
+            }`}
+          >
+            <div className="flex items-start gap-4">
+              <div
+                className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 ${
+                  approvalStatus === 'rejected'
+                    ? 'bg-rose-500/20 border-rose-400/40 text-rose-300'
+                    : 'bg-amber-500/20 border-amber-400/40 text-amber-300'
+                }`}
+              >
+                {approvalStatus === 'rejected' ? (
+                  <Ban className="w-6 h-6" />
+                ) : (
+                  <Hourglass className="w-6 h-6 animate-pulse" />
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <h2
+                  className={`text-base sm:text-lg font-black ${
+                    approvalStatus === 'rejected' ? 'text-rose-200' : 'text-amber-200'
+                  }`}
+                >
+                  {approvalStatus === 'rejected'
+                    ? 'تم رفض طلب الانضمام أو إيقاف الحساب'
+                    : 'طلب انضمامك قيد المراجعة والتدقيق من الإدارة'}
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  {approvalStatus === 'rejected'
+                    ? rejectionReason
+                      ? `سبب القرار الإداري: ${rejectionReason}`
+                      : 'تعذر اعتماد حساب التوصيل الخاص بك. يرجى التواصل مع إدارة المنصة لمراجعة وثائقك.'
+                    : 'تم استلام طلبك وصورة الكيملك / الهوية بنجاح. بمجرد موافقة الإدارة على حسابك، ستُفتح لك لوحة التوصيل وتبدأ فترتك التجريبية المجانية (7 أيام) تلقائياً دون الحاجة لأي دفع مسبق.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={loadAccountData}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 text-xs font-black transition cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>تحديث حالة الاعتماد</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* بطاقة الاشتراك الشهري للمندوب المعتمد فقط (7 أيام مجانية + الدفع الفوري عبر Shopier) */}
+        {role === 'courier' && approvalStatus === 'approved' && (
           <div
             id="subscription"
             className="relative z-10 overflow-hidden bg-gradient-to-b from-[#0d1626] to-[#080e1a] backdrop-blur-xl border border-cyan-500/35 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5 scroll-mt-24"
@@ -1196,10 +1288,10 @@ export default function AccountPage() {
                 </div>
                 <div>
                   <h2 className="text-base sm:text-lg font-black text-white">
-                    ط­ط§ظ„ط© ط§ظ„ط§ط´طھط±ط§ظƒ ط§ظ„ط´ظ‡ط±ظٹ (Shopier)
+                    حالة الاشتراك الشهري (Shopier)
                   </h2>
                   <p className="text-[11px] text-slate-400">
-                    7 ط£ظٹط§ظ… ظ…ط¬ط§ظ†ظٹط© ط¹ظ†ط¯ ط§ظ„ط¨ط¯ط، â€¢ ط¥ظ…ظƒط§ظ†ظٹط© ط§ظ„طھظپط¹ظٹظ„ ط§ظ„ظپظˆط±ظٹ ط¨ظ€ 499 ظ„ظٹط±ط© ط¯ظˆظ† ط£ظٹ ط¹ظ…ظˆظ„ط© ط¹ظ„ظ‰ ط§ظ„ط·ظ„ط¨ط§طھ
+                    7 أيام مجانية عند البدء • إمكانية التفعيل الفوري بـ 499 ليرة دون أي عمولة على الطلبات
                   </p>
                 </div>
               </div>
@@ -1220,19 +1312,19 @@ export default function AccountPage() {
                 )}
                 <span>
                   {isExpired
-                    ? 'ط§ظ„ط§ط´طھط±ط§ظƒ ظ…ظ†طھظ‡ظٹ'
+                    ? 'الاشتراك منتهي'
                     : isActivePaid
-                      ? `ط§ط´طھط±ط§ظƒ ظ†ط´ط· (${remainingDays} ظٹظˆظ… ظ…طھط¨ظ‚ظٹ)`
-                      : `ظپطھط±ط© طھط¬ط±ظٹط¨ظٹط© ظ…ط¬ط§ظ†ظٹط© (${remainingDays} ${remainingDays === 1 ? 'ظٹظˆظ… ظ…طھط¨ظ‚ظچ' : 'ط£ظٹط§ظ… ظ…طھط¨ظ‚ظٹط©'})`}
+                      ? `اشتراك نشط (${remainingDays} يوم متبقي)`
+                      : `فترة تجريبية مجانية (${remainingDays} ${remainingDays === 1 ? 'يوم متبقٍ' : 'أيام متبقية'})`}
                 </span>
               </span>
             </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px] text-slate-400 font-semibold">
-                <span>ظ…ط¯ط© ط§ظ„ط¨ط§ظ‚ط© ط§ظ„ط­ط§ظ„ظٹط© ({totalCycleDays} ظٹظˆظ…)</span>
+                <span>مدة الباقة الحالية ({totalCycleDays} يوم)</span>
                 <span className="text-cyan-300 font-bold tabular-nums">
-                  {remainingDays} / {totalCycleDays} ظٹظˆظ…
+                  {remainingDays} / {totalCycleDays} يوم
                 </span>
               </div>
               <div className="w-full h-2 rounded-full bg-slate-800/90 overflow-hidden">
@@ -1251,7 +1343,7 @@ export default function AccountPage() {
                 <div className="flex items-center gap-1.5 text-[11px] text-slate-400 pt-1">
                   <CalendarCheck2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                   <span>
-                    {isExpired ? 'ط§ظ†طھظ‡طھ ط§ظ„طµظ„ط§ط­ظٹط© ط¨طھط§ط±ظٹط®:' : 'طھط§ط±ظٹط® ط§ظ†طھظ‡ط§ط، ط§ظ„ظپطھط±ط© ط§ظ„ط­ط§ظ„ظٹط©:'}{' '}
+                    {isExpired ? 'انتهت الصلاحية بتاريخ:' : 'تاريخ انتهاء الفترة الحالية:'}{' '}
                     <strong className="text-slate-200">{formattedExpiryDate}</strong>
                   </span>
                 </div>
@@ -1259,16 +1351,16 @@ export default function AccountPage() {
             </div>
 
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              طھظ…ظ†ط­ظƒ ط§ظ„ظ…ظ†طµط© <strong className="text-cyan-300">7 ط£ظٹط§ظ… ظ…ط¬ط§ظ†ظٹط©</strong> ظ„ط§ط³طھظ‚ط¨ط§ظ„ ظˆطھظˆطµظٹظ„
-              ط§ظ„ط·ظ„ط¨ط§طھ ظپظˆط±ط§ظ‹طŒ ظˆط¥ط°ط§ ط±ط؛ط¨طھ ظپظٹ ط§ظ„طھظپط¹ظٹظ„ ط§ظ„ظپظˆط±ظٹ ظ„ظ„ط§ط´طھط±ط§ظƒ ط§ظ„ط´ظ‡ط±ظٹ ط¨ظ‚ظٹظ…ط©{' '}
-              <strong className="text-white">499 ظ„ظٹط±ط© طھط±ظƒظٹط©</strong> ظپظٹ ط£ظٹ ظˆظ‚طھ ظٹظ…ظƒظ†ظƒ ط§ظ„ط¯ظپط¹ ظ…ط¨ط§ط´ط±ط©
-              ط¹ط¨ط± Shopier ظˆط³ظٹطھظ… ط¥ط¶ط§ظپط© 30 ظٹظˆظ…ط§ظ‹ ظƒط§ظ…ظ„ط© ظ„ط­ط³ط§ط¨ظƒ.
+              تمنحك المنصة <strong className="text-cyan-300">7 أيام مجانية</strong> لاستقبال وتوصيل
+              الطلبات فوراً، وإذا رغبت في التفعيل الفوري للاشتراك الشهري بقيمة{' '}
+              <strong className="text-white">499 ليرة تركية</strong> في أي وقت يمكنك الدفع مباشرة
+              عبر Shopier وسيتم إضافة 30 يوماً كاملة لحسابك.
             </p>
 
             <div className="bg-[#05080f] border border-white/10 rounded-2xl p-3.5 space-y-2.5">
               <div className="flex items-center gap-2 text-[11px] font-bold text-slate-300">
                 <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0" />
-                <span>ط£ط¯ط®ظ„ ظ†ظپط³ ط§ظ„ط¨ط±ظٹط¯ ط£ظˆ ط±ظ‚ظ… ط§ظ„ظ‡ط§طھظپ ط£ط¯ظ†ط§ظ‡ ظپظٹ طµظپط­ط© ط§ظ„ط¯ظپط¹ ظ„ظٹطھظ… ط§ظ„طھظپط¹ظٹظ„ طھظ„ظ‚ط§ط¦ظٹط§ظ‹:</span>
+                <span>أدخل نفس البريد أو رقم الهاتف أدناه في صفحة الدفع ليتم التفعيل تلقائياً:</span>
               </div>
               <div className="flex flex-wrap gap-2">
                 {email && (
@@ -1333,7 +1425,7 @@ export default function AccountPage() {
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${verifyingPayment ? 'animate-spin' : ''}`} />
                 <span>
-                  {verifyingPayment ? 'ط¬ط§ط±ظٹ ط§ظ„طھط­ظ‚ظ‚ ظ…ظ† ط§ظ„ط¯ظپط¹...' : 'ط£طھظ…ظ…طھ ط§ظ„ط¯ظپط¹ â€” طھط­ط¯ظٹط« ط§ظ„ط§ط´طھط±ط§ظƒ'}
+                  {verifyingPayment ? 'جاري التحقق من الدفع...' : 'أتممت الدفع — تحديث الاشتراك'}
                 </span>
               </button>
 
@@ -1344,7 +1436,7 @@ export default function AccountPage() {
                 className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:opacity-95 text-slate-950 text-xs sm:text-sm font-black shadow-lg shadow-cyan-500/20 transition"
               >
                 <CreditCard className="w-4 h-4" />
-                <span>ط§ظ„ط¯ظپط¹ ط§ظ„ظپظˆط±ظٹ ظˆطھظپط¹ظٹظ„ ط§ظ„ط§ط´طھط±ط§ظƒ (499 ظ„ظٹط±ط©)</span>
+                <span>الدفع الفوري وتفعيل الاشتراك (499 ليرة)</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             </div>
@@ -1358,19 +1450,19 @@ export default function AccountPage() {
           <div className="border-b border-white/[0.08] pb-4">
             <h2 className="text-base sm:text-lg font-black text-white">
               {role === 'courier'
-                ? 'ط§ظ„ط¨ظٹط§ظ†ط§طھ ط§ظ„ط´ط®طµظٹط© ظˆظ†ط·ط§ظ‚ ط§ظ„طھظˆطµظٹظ„'
-                : 'ط§ظ„ط¨ظٹط§ظ†ط§طھ ط§ظ„ط´ط®طµظٹط© ظˆط§ظ„ظ…ظ†ط·ظ‚ط© ط§ظ„ط§ظپطھط±ط§ط¶ظٹط©'}
+                ? 'البيانات الشخصية ونطاق التوصيل'
+                : 'البيانات الشخصية والمنطقة الافتراضية'}
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
               {role === 'courier'
-                ? 'طھط¸ظ‡ط± ط§ظ„ط·ظ„ط¨ط§طھ ط§ظ„ظ…طھط§ط­ط© ط¨ظ†ط§ط،ظ‹ ط¹ظ„ظ‰ ط§ظ„ظˆظ„ط§ظٹط© ظˆط§ظ„ظ…ظ†ط·ظ‚ط© ط§ظ„ظ…ط­ط¯ط¯ط© ط£ط¯ظ†ط§ظ‡'
-                : 'طھظڈط³طھط®ط¯ظ… ظ‡ط°ظ‡ ط§ظ„ط¨ظٹط§ظ†ط§طھ ظ„طھط¹ط¨ط¦ط© ظˆظ„ط§ظٹطھظƒ ظˆظ…ظ†ط·ظ‚طھظƒ طھظ„ظ‚ط§ط¦ظٹط§ظ‹ ط¹ظ†ط¯ ط·ظ„ط¨ ط¯ظˆط§ط،'}
+                ? 'تظهر الطلبات المتاحة بناءً على الولاية والمنطقة المحددة أدناه'
+                : 'تُستخدم هذه البيانات لتعبئة ولايتك ومنطقتك تلقائياً عند طلب دواء'}
             </p>
           </div>
 
           <div className="space-y-2">
             <label className="block text-xs font-bold text-slate-400">
-              ط§ظ„ط¨ط±ظٹط¯ ط§ظ„ط¥ظ„ظƒطھط±ظˆظ†ظٹ ط§ظ„ظ…ظˆط«ظ‘ظ‚
+              البريد الإلكتروني الموثّق
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-500 absolute right-4 top-1/2 -translate-y-1/2" />
@@ -1386,7 +1478,7 @@ export default function AccountPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-300">ط§ظ„ط§ط³ظ… ط§ظ„ظƒط§ظ…ظ„</label>
+              <label className="block text-xs font-bold text-slate-300">الاسم الكامل</label>
               <div className="relative">
                 <User className="w-4 h-4 text-slate-400 absolute right-4 top-1/2 -translate-y-1/2" />
                 <input
@@ -1394,14 +1486,14 @@ export default function AccountPage() {
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   required
-                  placeholder="ط£ط¯ط®ظ„ ط§ط³ظ…ظƒ ط§ظ„ظƒط§ظ…ظ„"
+                  placeholder="أدخل اسمك الكامل"
                   className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-4 text-sm text-white outline-none transition"
                 />
               </div>
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-300">ط±ظ‚ظ… ط§ظ„ظ‡ط§طھظپ</label>
+              <label className="block text-xs font-bold text-slate-300">رقم الهاتف</label>
               <div className="relative">
                 <Phone className="w-4 h-4 text-slate-400 absolute right-4 top-1/2 -translate-y-1/2" />
                 <input
@@ -1418,7 +1510,7 @@ export default function AccountPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-300">ط§ظ„ظˆظ„ط§ظٹط© ط§ظ„ط§ظپطھط±ط§ط¶ظٹط©</label>
+              <label className="block text-xs font-bold text-slate-300">الولاية الافتراضية</label>
               <div className="relative">
                 <MapPin className="w-4 h-4 text-cyan-400 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <select
@@ -1442,9 +1534,9 @@ export default function AccountPage() {
 
             <div ref={districtBoxRef} className="space-y-2 relative">
               <label className="block text-xs font-bold text-slate-300">
-                ط§ظ„ظ…ظ†ط·ظ‚ط©{' '}
+                المنطقة{' '}
                 <span className="text-[11px] text-cyan-400/80 font-normal">
-                  (ط§ط®طھط± ظ…ظ† ط§ظ„ظ‚ط§ط¦ظ…ط© ط£ظˆ ط§ظƒطھط¨)
+                  (اختر من القائمة أو اكتب)
                 </span>
               </label>
 
@@ -1460,8 +1552,8 @@ export default function AccountPage() {
                   }}
                   placeholder={
                     cityDistricts.length > 0
-                      ? `ط§ط®طھط± ظ…ظ†ط·ظ‚ط© ظپظٹ ${city} ط£ظˆ ط§ظƒطھط¨ظ‡ط§...`
-                      : 'ط§ظƒطھط¨ ط§ط³ظ… ط§ظ„ظ…ظ†ط·ظ‚ط©...'
+                      ? `اختر منطقة في ${city} أو اكتبها...`
+                      : 'اكتب اسم المنطقة...'
                   }
                   className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-4 pl-16 text-sm text-white outline-none transition"
                 />
@@ -1475,7 +1567,7 @@ export default function AccountPage() {
                         setDistrictDropdownOpen(true);
                       }}
                       className="p-1 rounded-lg text-slate-500 hover:text-rose-400 transition cursor-pointer"
-                      title="ظ…ط³ط­ ط§ظ„ظ…ظ†ط·ظ‚ط©"
+                      title="مسح المنطقة"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1484,7 +1576,7 @@ export default function AccountPage() {
                     type="button"
                     onClick={() => setDistrictDropdownOpen((prev) => !prev)}
                     className="p-1 rounded-lg text-slate-400 hover:text-cyan-300 transition cursor-pointer"
-                    title="ط¹ط±ط¶ ظ‚ط§ط¦ظ…ط© ط§ظ„ظ…ظ†ط§ط·ظ‚"
+                    title="عرض قائمة المناطق"
                   >
                     <ChevronDown
                       className={`w-4 h-4 transition-transform duration-200 ${
@@ -1498,7 +1590,7 @@ export default function AccountPage() {
               {districtDropdownOpen && filteredDistricts.length > 0 && (
                 <div className="absolute z-40 mt-1.5 w-full max-h-56 overflow-y-auto rounded-2xl bg-[#0b1220] border border-cyan-500/30 shadow-2xl py-1.5 backdrop-blur-xl">
                   <div className="px-3.5 py-1.5 text-[10px] font-bold text-slate-400 border-b border-white/5">
-                    ظ…ظ†ط§ط·ظ‚ {city} ط§ظ„ظ…طھط§ط­ط© (ط£ظˆ ط§ظƒطھط¨ ط§ط³ظ… ظ…ظ†ط·ظ‚طھظƒ ط£ط¹ظ„ط§ظ‡)
+                    مناطق {city} المتاحة (أو اكتب اسم منطقتك أعلاه)
                   </div>
                   {filteredDistricts.map((item) => {
                     const isSelected = district.trim().toLowerCase() === item.toLowerCase();
@@ -1549,15 +1641,15 @@ export default function AccountPage() {
             className="w-full py-4 px-6 rounded-2xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:opacity-95 text-slate-950 font-black text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-cyan-500/25 transition disabled:opacity-60 cursor-pointer"
           >
             <Save className="w-4 h-4" />
-            <span>{saving ? 'ط¬ط§ط±ظٹ ط­ظپط¸ ط§ظ„طھط؛ظٹظٹط±ط§طھ...' : 'ط­ظپط¸ ط§ظ„طھط؛ظٹظٹط±ط§طھ'}</span>
+            <span>{saving ? 'جاري حفظ التغييرات...' : 'حفظ التغييرات'}</span>
           </button>
         </form>
 
         <div className="relative z-10 bg-[#0a101d]/75 backdrop-blur-xl border border-white/[0.08] rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <h3 className="text-sm sm:text-base font-black text-white">ط§ظ„ط£ظ…ط§ظ† ظˆط¥ط¯ط§ط±ط© ط§ظ„ط¬ظ„ط³ط©</h3>
+            <h3 className="text-sm sm:text-base font-black text-white">الأمان وإدارة الجلسة</h3>
             <p className="text-xs text-slate-400">
-              طھط؛ظٹظٹط± ظƒظ„ظ…ط© ط§ظ„ظ…ط±ظˆط± ط£ظˆ ط§ط³طھط¹ط§ط¯طھظ‡ط§ ط¨ط±ظ…ط² طھط­ظ‚ظ‚طŒ ط£ظˆ ط¥ظ†ظ‡ط§ط، ط¬ظ„ط³طھظƒ ط§ظ„ط­ط§ظ„ظٹط© ط¹ظ„ظ‰ ظ‡ط°ط§ ط§ظ„ط¬ظ‡ط§ط²
+              تغيير كلمة المرور أو استعادتها برمز تحقق، أو إنهاء جلستك الحالية على هذا الجهاز
             </p>
           </div>
 
@@ -1568,7 +1660,7 @@ export default function AccountPage() {
               className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-slate-800/90 hover:bg-slate-800 border border-white/10 hover:border-cyan-400/40 text-cyan-300 font-extrabold text-xs transition cursor-pointer"
             >
               <KeyRound className="w-4 h-4" />
-              <span>طھط؛ظٹظٹط± ظƒظ„ظ…ط© ط§ظ„ظ…ط±ظˆط±</span>
+              <span>تغيير كلمة المرور</span>
             </button>
 
             <button
@@ -1578,776 +1670,11 @@ export default function AccountPage() {
               className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-extrabold text-xs transition cursor-pointer disabled:opacity-60"
             >
               <LogOut className="w-4 h-4" />
-              <span>طھط³ط¬ظٹظ„ ط§ظ„ط®ط±ظˆط¬</span>
+              <span>تسجيل الخروج</span>
             </button>
           </div>
         </div>
       </div>
     </div>
-  );
-}
-=== C:\smart-pharmacy\src\components\Navbar.tsx ===
-'use client';
-
-import React, { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import {
-  Pill,
-  Home,
-  Building2,
-  Layers,
-  Info,
-  Phone,
-  LogIn,
-  UserPlus,
-  LogOut,
-  User,
-  Truck,
-  ShieldCheck,
-  ClipboardList,
-  MessageSquare,
-  Sparkles,
-  X,
-  ChevronLeft,
-  Activity,
-  MapPin,
-  HeartPulse,
-} from 'lucide-react';
-import { useUserRole } from '@/lib/useUserRole';
-import { getSupabaseBrowserClient } from '@/lib/supabaseBrowser';
-
-function BrandLogo({ sizeClass = 'w-10 h-10 sm:w-11 sm:h-11' }: { sizeClass?: string }) {
-  return (
-    <div
-      className={`relative ${sizeClass} rounded-2xl overflow-hidden bg-gradient-to-br from-cyan-400/25 via-teal-500/20 to-[#071322] border border-cyan-400/50 flex items-center justify-center shadow-[0_0_25px_rgba(34,211,238,0.32)] shrink-0`}
-    >
-      <svg
-        viewBox="0 0 48 48"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="w-7 h-7 sm:w-8 sm:h-8 drop-shadow-[0_0_8px_rgba(34,211,238,0.65)]"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id="capCyan" x1="8" y1="8" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#67e8f9" />
-            <stop offset="50%" stopColor="#22d3ee" />
-            <stop offset="100%" stopColor="#10b981" />
-          </linearGradient>
-          <linearGradient id="capGlass" x1="12" y1="12" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
-            <stop offset="100%" stopColor="#a5f3fc" stopOpacity="0.25" />
-          </linearGradient>
-        </defs>
-        {/* ط¯ط±ط¹ ط·ط¨ظٹ ط³ط¯ط§ط³ظٹ ط®ظپظٹظپ */}
-        <path
-          d="M24 4L40 12V25C40 34.5 33.2 42.1 24 44.5C14.8 42.1 8 34.5 8 25V12L24 4Z"
-          fill="url(#capCyan)"
-          fillOpacity="0.16"
-          stroke="url(#capCyan)"
-          strokeWidth="2"
-        />
-        {/* ظƒط¨ط³ظˆظ„ط© ط¯ظˆط§ط¦ظٹط© 3D ظ…ط§ط¦ظ„ط© */}
-        <g transform="rotate(-38 24 24)">
-          <rect
-            x="17"
-            y="10"
-            width="14"
-            height="28"
-            rx="7"
-            fill="url(#capCyan)"
-            stroke="#cffafe"
-            strokeWidth="1.5"
-          />
-          <path
-            d="M17 24H31V31C31 34.866 27.866 38 24 38C20.134 38 17 34.866 17 31V24Z"
-            fill="#061423"
-            fillOpacity="0.72"
-          />
-          <rect x="20" y="13" width="3" height="8" rx="1.5" fill="url(#capGlass)" />
-        </g>
-        {/* ط¹ظ„ط§ظ…ط© + ط·ط¨ظٹط© ظ…طھظˆظ‡ط¬ط© */}
-        <path
-          d="M34 11V17M31 14H37"
-          stroke="#6ee7b7"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-      </svg>
-    </div>
-  );
-}
-
-export default function Navbar() {
-  const pathname = usePathname();
-  const router = useRouter();
-  const supabase = useMemo(() => getSupabaseBrowserClient(), []);
-  const { user, role, loading } = useUserRole();
-
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
-
-  const normalizedRole = String(role || 'guest').toLowerCase();
-  const isLoggedIn = !loading && Boolean(user) && normalizedRole !== 'guest';
-  const isAdmin = normalizedRole === 'admin' || normalizedRole === 'super_admin';
-  const isCourier = normalizedRole === 'courier';
-
-  const smartOrderHref = isLoggedIn
-    ? '/requests'
-    : `/login?redirectTo=${encodeURIComponent('/requests')}`;
-
-  useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [pathname]);
-
-  useEffect(() => {
-    if (!mobileMenuOpen) return;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        setMobileMenuOpen(false);
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [mobileMenuOpen]);
-
-  async function handleSignOut() {
-    setLoggingOut(true);
-    try {
-      await supabase.auth.signOut();
-      setMobileMenuOpen(false);
-      router.replace('/login');
-      router.refresh();
-    } finally {
-      setLoggingOut(false);
-    }
-  }
-
-  const exploreLinks = [
-    {
-      href: '/',
-      label: 'ط§ظ„ط±ط¦ظٹط³ظٹط©',
-      subtitle: 'ظ†ط¸ط±ط© ط¹ط§ظ…ط© ظˆط§ظ„ظˆطµظˆظ„ ط§ظ„ط³ط±ظٹط¹',
-      icon: Home,
-    },
-    {
-      href: '/pharmacies',
-      label: 'ط§ظ„طµظٹط¯ظ„ظٹط§طھ ط§ظ„ظ…ظ†ط§ظˆط¨ط©',
-      subtitle: 'طھط­ط¯ظٹط« ظ…ط¨ط§ط´ط± ظپظٹ 81 ظˆظ„ط§ظٹط©',
-      icon: Building2,
-      badge: '24/7',
-    },
-    {
-      href: '/services',
-      label: 'ط®ط¯ظ…ط§طھظ†ط§ ظˆظ…ط§ ظ†ظڈظ‚ط¯ظ‘ظ…',
-      subtitle: 'ظ…ظ†ط¸ظˆظ…ط© ط§ظ„طھظˆطµظٹظ„ ظˆط§ظ„طھط´ظپظٹط± ط§ظ„ط·ط¨ظٹ',
-      icon: Layers,
-    },
-    {
-      href: '/about',
-      label: 'ظ†ط¨ط°ط© ط¹ظ†ط§',
-      subtitle: 'ط±ط¤ظٹطھظ†ط§ ظˆظ…ط¹ط§ظٹظٹط± ط§ظ„ط¬ظˆط¯ط© ط§ظ„ط·ط¨ظٹط©',
-      icon: Info,
-    },
-    {
-      href: '/contact',
-      label: 'طھظˆط§طµظ„ ظ…ط¹ظ†ط§',
-      subtitle: 'ط§ظ„ط¯ط¹ظ… ط§ظ„ظپظ†ظٹ ظˆط®ط¯ظ…ط© ط§ظ„ط¹ظ…ظ„ط§ط،',
-      icon: Phone,
-    },
-  ];
-
-  const portalLinks = useMemo(() => {
-    if (isAdmin) {
-      return [
-        {
-          href: '/admin',
-          label: 'ظ„ظˆط­ط© ط§ظ„ظ‚ظٹط§ط¯ط© ظˆط§ظ„ط§ط¹طھظ…ط§ط¯',
-          subtitle: 'ظ…ط±ط§ط¬ط¹ط© ظˆط«ط§ط¦ظ‚ ط§ظ„ظ…ظ†ط§ط¯ظٹط¨ ظˆط§ظ„ط¥ط¯ط§ط±ط©',
-          icon: ShieldCheck,
-          accent: 'text-amber-300',
-        },
-        {
-          href: '/requests',
-          label: 'ظ…ط±ط§ظ‚ط¨ط© ط§ظ„ط·ظ„ط¨ط§طھ ظˆط§ظ„ظ…ط­ط§ط¯ط«ط§طھ',
-          subtitle: 'ط؛ط±ظپط© ط§ظ„طھط¯ظ‚ظٹظ‚ ط§ظ„ط­ظٹط© ظ„ظ„ط¹ظ…ظ„ظٹط§طھ',
-          icon: ClipboardList,
-          accent: 'text-cyan-300',
-        },
-        {
-          href: '/messages',
-          label: 'ظ…ط±ظƒط² ط§ظ„ط±ط³ط§ط¦ظ„',
-          subtitle: 'ظ…طھط§ط¨ط¹ط© ط§ظ„ظ…ط­ط§ط¯ط«ط§طھ ط§ظ„ط¬ط§ط±ظٹط©',
-          icon: MessageSquare,
-          accent: 'text-teal-300',
-        },
-      ];
-    }
-
-    if (isCourier) {
-      return [
-        {
-          href: '/messages',
-          label: 'ظ…ط­ط§ط¯ط«ط§طھ ط§ظ„ظ…ط±ط¶ظ‰',
-          subtitle: 'ط§ظ„طھظˆط§طµظ„ ط§ظ„ظ…ط¨ط§ط´ط± ظ„طھظ†ط³ظٹظ‚ ط§ظ„طھط³ظ„ظٹظ…',
-          icon: MessageSquare,
-          accent: 'text-emerald-300',
-        },
-        {
-          href: '/account',
-          label: 'ط­ط³ط§ط¨ ط§ظ„ظ…ظ†ط¯ظˆط¨ ظˆط§ظ„ط§ط´طھط±ط§ظƒ',
-          subtitle: 'ط­ط§ظ„ط© ط§ظ„ط§ط¹طھظ…ط§ط¯ ظˆط§ظ„ظ…ظ„ظپ ط§ظ„ط´ط®طµظٹ',
-          icon: User,
-          accent: 'text-teal-300',
-        },
-      ];
-    }
-
-    if (isLoggedIn) {
-      return [
-        {
-          href: '/messages',
-          label: 'ط§ظ„ظ…ط­ط§ط¯ط«ط§طھ ظ…ط¹ ط§ظ„ظ…ظ†ط¯ظˆط¨',
-          subtitle: 'ظ…طھط§ط¨ط¹ط© ط§ظ„طھظˆطµظٹظ„ ظˆط§ظ„طھظˆط§طµظ„ ط§ظ„ظپظˆط±ظٹ',
-          icon: MessageSquare,
-          accent: 'text-emerald-300',
-        },
-        {
-          href: '/account',
-          label: 'ظ…ظ„ظپظٹ ط§ظ„ط´ط®طµظٹ ظˆط¹ظ†ظˆط§ظ†ظٹ',
-          subtitle: 'ط¥ط¯ط§ط±ط© ط¨ظٹط§ظ†ط§طھ ط§ظ„ط­ط³ط§ط¨ ظˆط§ظ„ظˆظ„ط§ظٹط©',
-          icon: User,
-          accent: 'text-teal-300',
-        },
-      ];
-    }
-
-    return [
-      {
-        href: '/auth/courier',
-        label: 'ط§ظ†ط¶ظ… ظƒظ…ظ†ط¯ظˆط¨ طھظˆطµظٹظ„',
-        subtitle: 'ط§ط¹ظ…ظ„ ط¶ظ…ظ† ط´ط¨ظƒط© ط§ظ„طھظˆطµظٹظ„ ط§ظ„ظ…ط¹طھظ…ط¯ط©',
-        icon: Truck,
-        accent: 'text-emerald-300',
-      },
-    ];
-  }, [isAdmin, isCourier, isLoggedIn]);
-
-  const roleBadgeLabel = isAdmin
-    ? 'ظ…ط¯ظٹط± ط§ظ„ظ†ط¸ط§ظ…'
-    : isCourier
-      ? 'ظ…ظ†ط¯ظˆط¨ ظ…ط¹طھظ…ط¯'
-      : 'ط­ط³ط§ط¨ ظ…ط±ظٹط¶';
-
-  const userInitials = (user?.fullName || 'ظ…')
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part: string) => part[0])
-    .join('');
-
-  return (
-    <>
-      <header
-        dir="rtl"
-        className="sticky top-0 z-50 w-full bg-[#05080f]/85 backdrop-blur-2xl border-b border-white/[0.08] shadow-[0_10px_35px_rgba(0,0,0,0.55)]"
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-3 group shrink-0">
-            <div className="relative group-hover:scale-105 transition-transform">
-              <BrandLogo />
-              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#05080f]" />
-            </div>
-            <div className="leading-tight">
-              <div className="text-sm sm:text-base font-black text-white tracking-tight group-hover:text-cyan-200 transition-colors">
-                طµظٹط¯ظ„ظٹطھظٹ ط§ظ„ط°ظƒظٹط©
-              </div>
-              <div
-                dir="ltr"
-                className="text-[9px] sm:text-[10px] font-black tracking-[0.18em] text-cyan-400 uppercase"
-              >
-                SMART PHARMACY 3D
-              </div>
-            </div>
-          </Link>
-
-          <nav className="hidden lg:flex items-center gap-1.5 bg-white/[0.03] border border-white/[0.07] rounded-2xl p-1.5">
-            {exploreLinks.map((item) => {
-              const Icon = item.icon;
-              const isActive = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${
-                    isActive
-                      ? 'bg-gradient-to-l from-cyan-500/20 to-teal-500/15 border border-cyan-400/40 text-cyan-200 shadow-sm'
-                      : 'text-slate-300 hover:text-white hover:bg-white/[0.05]'
-                  }`}
-                >
-                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-cyan-300' : 'text-slate-400'}`} />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-
-          <div className="hidden lg:flex items-center gap-2.5">
-            {!isAdmin && (
-              <Link
-                href={smartOrderHref}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-xs font-black transition"
-              >
-                <Pill className="w-3.5 h-3.5 text-cyan-300" />
-                <span>{isCourier ? 'ظ„ظˆط­ط© ط§ظ„طھظˆطµظٹظ„' : 'ط·ظ„ط¨ ط¯ظˆط§ط،'}</span>
-              </Link>
-            )}
-
-            {isAdmin && (
-              <Link
-                href="/admin"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-xs font-black transition"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
-                <span>ظ„ظˆط­ط© ط§ظ„ط¥ط¯ط§ط±ط©</span>
-              </Link>
-            )}
-
-            {isLoggedIn ? (
-              <div className="flex items-center gap-2">
-                <Link
-                  href="/account"
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-extrabold text-white transition"
-                >
-                  <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-cyan-400 to-teal-400 text-slate-950 font-black text-[11px] flex items-center justify-center">
-                    {userInitials}
-                  </span>
-                  <span className="max-w-[110px] truncate">{user?.fullName || 'ط­ط³ط§ط¨ظٹ'}</span>
-                </Link>
-
-                <button
-                  type="button"
-                  disabled={loggingOut}
-                  onClick={handleSignOut}
-                  title="طھط³ط¬ظٹظ„ ط§ظ„ط®ط±ظˆط¬"
-                  className="p-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 transition cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              </div>
-            ) : (
-              <Link
-                href="/login"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:opacity-95 text-slate-950 text-xs font-black shadow-lg shadow-cyan-500/20 transition"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>ط¯ط®ظˆظ„ / طھط³ط¬ظٹظ„</span>
-              </Link>
-            )}
-          </div>
-
-          <div className="flex lg:hidden items-center gap-2">
-            {isLoggedIn ? (
-              <Link
-                href={isAdmin ? '/admin' : '/account'}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/90 border border-cyan-400/35 text-xs font-extrabold text-cyan-200"
-              >
-                <span className="w-5 h-5 rounded-md bg-gradient-to-br from-cyan-400 to-teal-400 text-slate-950 font-black text-[10px] flex items-center justify-center">
-                  {userInitials}
-                </span>
-                <span className="max-w-[76px] truncate">
-                  {isAdmin ? 'ط§ظ„ط¥ط¯ط§ط±ط©' : user?.fullName?.split(' ')[0] || 'ط­ط³ط§ط¨ظٹ'}
-                </span>
-              </Link>
-            ) : (
-              <Link
-                href="/login"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-l from-cyan-400 to-teal-400 text-slate-950 text-xs font-black shadow-md shadow-cyan-500/20"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>ط¯ط®ظˆظ„ / طھط³ط¬ظٹظ„</span>
-              </Link>
-            )}
-
-            <button
-              type="button"
-              aria-label={mobileMenuOpen ? 'ط¥ط؛ظ„ط§ظ‚ ط§ظ„ظ‚ط§ط¦ظ…ط© ط§ظ„ط±ط¦ظٹط³ظٹط©' : 'ظپطھط­ ط§ظ„ظ‚ط§ط¦ظ…ط© ط§ظ„ط±ط¦ظٹط³ظٹط©'}
-              aria-expanded={mobileMenuOpen}
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className={`relative h-10 px-3 rounded-xl border flex items-center gap-2 transition-all duration-300 cursor-pointer ${
-                mobileMenuOpen
-                  ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200 shadow-[0_0_20px_rgba(34,211,238,0.25)]'
-                  : 'bg-[#0b1324]/95 hover:bg-slate-800/90 border-white/15 hover:border-cyan-400/45 text-white'
-              }`}
-            >
-              <div className="w-4 h-3.5 flex flex-col justify-between items-end">
-                <span
-                  className={`block h-[2px] rounded-full bg-current transition-all duration-300 origin-center ${
-                    mobileMenuOpen ? 'w-4 translate-y-[6px] rotate-45' : 'w-4'
-                  }`}
-                />
-                <span
-                  className={`block h-[2px] rounded-full bg-cyan-400 transition-all duration-300 ${
-                    mobileMenuOpen ? 'w-0 opacity-0' : 'w-3'
-                  }`}
-                />
-                <span
-                  className={`block h-[2px] rounded-full bg-current transition-all duration-300 origin-center ${
-                    mobileMenuOpen ? 'w-4 -translate-y-[6px] -rotate-45' : 'w-3.5'
-                  }`}
-                />
-              </div>
-              <span className="text-[11px] font-black tracking-tight">
-                {mobileMenuOpen ? 'ط¥ط؛ظ„ط§ظ‚' : 'ط§ظ„ظ‚ط§ط¦ظ…ط©'}
-              </span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <div
-        dir="rtl"
-        className={`fixed inset-0 z-[100] lg:hidden transition-all duration-300 ${
-          mobileMenuOpen ? 'pointer-events-auto visible' : 'pointer-events-none invisible'
-        }`}
-      >
-        <div
-          onClick={() => setMobileMenuOpen(false)}
-          className={`absolute inset-0 bg-[#02040a]/85 backdrop-blur-xl transition-opacity duration-300 ${
-            mobileMenuOpen ? 'opacity-100' : 'opacity-0'
-          }`}
-        />
-
-        <aside
-          className={`relative mr-auto h-full w-full sm:max-w-md bg-gradient-to-b from-[#091122] via-[#060b16] to-[#04070e] border-r border-cyan-400/25 shadow-[0_0_80px_rgba(0,0,0,0.9)] flex flex-col transition-transform duration-300 ease-out ${
-            mobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
-          }`}
-        >
-          <div className="px-5 py-4 bg-[#05080f]/95 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
-            <Link
-              href="/"
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-3"
-            >
-              <BrandLogo sizeClass="w-10 h-10" />
-              <div>
-                <div className="text-sm font-black text-white">طµظٹط¯ظ„ظٹطھظٹ ط§ظ„ط°ظƒظٹط©</div>
-                <div
-                  dir="ltr"
-                  className="text-[9px] font-black tracking-[0.18em] text-cyan-400 uppercase"
-                >
-                  SMART PHARMACY 3D
-                </div>
-              </div>
-            </Link>
-
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-extrabold text-emerald-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                <span>24/7</span>
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label="ط¥ط؛ظ„ط§ظ‚"
-                className="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
-            {isLoggedIn ? (
-              <div className="rounded-3xl bg-gradient-to-br from-cyan-500/15 via-slate-900/90 to-teal-500/10 border border-cyan-400/35 p-4 space-y-3.5 shadow-xl">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-400 to-teal-400 text-slate-950 font-black text-base flex items-center justify-center shrink-0 shadow-lg">
-                      {userInitials}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-black text-white truncate">
-                        {user?.fullName || 'ظ…ط³طھط®ط¯ظ… ظ…ط³ط¬ظ„'}
-                      </div>
-                      <div className="text-[11px] text-slate-400 truncate" dir="ltr">
-                        {user?.email || ''}
-                      </div>
-                    </div>
-                  </div>
-
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-[10px] font-black shrink-0 border ${
-                      isAdmin
-                        ? 'bg-amber-500/20 border-amber-400/45 text-amber-200'
-                        : isCourier
-                          ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200'
-                          : 'bg-cyan-500/20 border-cyan-400/45 text-cyan-200'
-                    }`}
-                  >
-                    {roleBadgeLabel}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <Link
-                    href="/account"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="py-2.5 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 text-xs font-extrabold text-white flex items-center justify-center gap-1.5 transition"
-                  >
-                    <User className="w-3.5 h-3.5 text-cyan-300" />
-                    <span>ط¥ط¹ط¯ط§ط¯ط§طھ ط§ظ„ط­ط³ط§ط¨</span>
-                  </Link>
-
-                  <button
-                    type="button"
-                    disabled={loggingOut}
-                    onClick={handleSignOut}
-                    className="py-2.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-xs font-extrabold text-rose-200 flex items-center justify-center gap-1.5 transition cursor-pointer"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>{loggingOut ? 'ط¬ط§ط±ظٹ ط§ظ„ط®ط±ظˆط¬...' : 'طھط³ط¬ظٹظ„ ط§ظ„ط®ط±ظˆط¬'}</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-3xl bg-gradient-to-br from-[#0e1b33] via-[#0a1324] to-[#070d19] border border-cyan-400/30 p-4 space-y-3.5 shadow-xl">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 flex items-center justify-center shrink-0">
-                    <Sparkles className="w-5 h-5" />
-                  </div>
-                  <div className="space-y-0.5">
-                    <div className="text-sm font-black text-white">ط£ظ‡ظ„ط§ظ‹ ط¨ظƒ ظپظٹ طµظٹط¯ظ„ظٹطھظٹ ط§ظ„ط°ظƒظٹط©</div>
-                    <p className="text-[11px] text-slate-400 leading-relaxed">
-                      ط³ط¬ظ‘ظ„ ط§ظ„ط¯ط®ظˆظ„ ظ„ط¥ط±ط³ط§ظ„ ظˆطµظپطھظƒ ط§ظ„ط·ط¨ظٹط© ظˆظ…طھط§ط¨ط¹ط© ط§ظ„طھظˆطµظٹظ„ ط§ظ„ظپظˆط±ظٹ ظپظٹ ط¬ظ…ظٹط¹ ط§ظ„ظˆظ„ط§ظٹط§طھ.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <Link
-                    href="/login"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="py-3 px-3 rounded-xl bg-gradient-to-l from-cyan-400 to-teal-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shadow-cyan-500/20"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>طھط³ط¬ظٹظ„ ط§ظ„ط¯ط®ظˆظ„</span>
-                  </Link>
-
-                  <Link
-                    href="/register"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="py-3 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-white/10 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
-                  >
-                    <UserPlus className="w-3.5 h-3.5 text-cyan-300" />
-                    <span>ط­ط³ط§ط¨ ط¬ط¯ظٹط¯</span>
-                  </Link>
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-2">
-              <div className="text-[11px] font-black text-slate-400 px-1">ط£ظ‚ط³ط§ظ… ط§ظ„ظ…ظ†طµط©</div>
-              <div className="space-y-1.5">
-                {exploreLinks.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = pathname === item.href;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={`flex items-center justify-between gap-3 p-3 rounded-2xl border transition ${
-                        isActive
-                          ? 'bg-gradient-to-l from-cyan-500/20 to-teal-500/10 border-cyan-400/50 text-cyan-200'
-                          : 'bg-white/[0.02] hover:bg-white/[0.05] border-white/[0.05] text-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                            isActive
-                              ? 'bg-cyan-400 text-slate-950'
-                              : 'bg-slate-900/90 border border-white/10 text-cyan-300'
-                          }`}
-                        >
-                          <Icon className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-black text-white truncate">
-                              {item.label}
-                            </span>
-                            {item.badge && (
-                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[9px] font-black">
-                                {item.badge}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[10px] text-slate-400 truncate">{item.subtitle}</div>
-                        </div>
-                      </div>
-                      <ChevronLeft
-                        className={`w-4 h-4 shrink-0 ${
-                          isActive ? 'text-cyan-300' : 'text-slate-500'
-                        }`}
-                      />
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-
-            {portalLinks.length > 0 && (
-              <div className="space-y-2 pt-2 border-t border-white/10">
-                <div className="text-[11px] font-black text-slate-400 px-1">
-                  {isAdmin
-                    ? 'ظ…ط±ظƒط² ط§ظ„ط¥ط´ط±ط§ظپ ظˆط§ظ„ط±ظ‚ط§ط¨ط©'
-                    : isCourier
-                      ? 'ط¨ظˆط§ط¨ط© ظ…ظ†ط¯ظˆط¨ ط§ظ„طھظˆطµظٹظ„'
-                      : 'ط§ظ„ط®ط¯ظ…ط§طھ ط§ظ„ط°ظƒظٹط© ظˆط§ظ„ط­ط³ط§ط¨'}
-                </div>
-                <div className="space-y-1.5">
-                  {portalLinks.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = pathname === item.href;
-                    return (
-                      <Link
-                        key={item.label}
-                        href={item.href}
-                        onClick={() => setMobileMenuOpen(false)}
-                        className={`flex items-center justify-between gap-3 p-3 rounded-2xl border transition ${
-                          isActive
-                            ? 'bg-cyan-500/15 border-cyan-400/45 shadow-sm'
-                            : 'bg-white/[0.025] hover:bg-white/[0.06] border-white/[0.06]'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-xl bg-slate-900 border border-white/10 flex items-center justify-center shrink-0">
-                            <Icon className={`w-4 h-4 ${item.accent}`} />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-black text-white truncate">
-                              {item.label}
-                            </div>
-                            <div className="text-[10px] text-slate-400 truncate">
-                              {item.subtitle}
-                            </div>
-                          </div>
-                        </div>
-                        <ChevronLeft className="w-4 h-4 text-slate-500 shrink-0" />
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {!isAdmin && (
-              <div className="space-y-2.5 pt-1">
-                <div className="text-[11px] font-black text-slate-400 px-1">ط¥ط¬ط±ط§ط،ط§طھ ظپظˆط±ظٹط©</div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <Link
-                    href={smartOrderHref}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="p-3.5 rounded-2xl bg-gradient-to-br from-cyan-500/20 to-teal-500/10 border border-cyan-400/45 hover:border-cyan-300 transition space-y-2"
-                  >
-                    <div className="w-9 h-9 rounded-xl bg-cyan-400 text-slate-950 flex items-center justify-center shadow-md">
-                      <Pill className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-black text-white">
-                        {isCourier ? 'ظ„ظˆط­ط© ط§ظ„ط±ط­ظ„ط§طھ' : 'ط·ظ„ط¨ ط¯ظˆط§ط، ط§ظ„ط¢ظ†'}
-                      </div>
-                      <div className="text-[10px] text-cyan-200/80 mt-0.5">
-                        {isCourier ? 'ظ‚ط¨ظˆظ„ ط·ظ„ط¨ط§طھ ط§ظ„طھظˆطµظٹظ„' : 'ط¥ط±ظپط§ظ‚ ط±ط§ط´ظٹطھط§ ط£ظˆ ط§ط³ظ… ط¯ظˆط§ط،'}
-                      </div>
-                    </div>
-                  </Link>
-
-                  <Link
-                    href="/pharmacies"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-500/15 to-slate-900/90 border border-emerald-400/35 hover:border-emerald-300 transition space-y-2"
-                  >
-                    <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center">
-                      <MapPin className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-black text-white">طµظٹط¯ظ„ظٹط© ظ…ظ†ط§ظˆط¨ط©</div>
-                      <div className="text-[10px] text-emerald-300/85 mt-0.5">
-                        ظ…ظپطھظˆط­ط© ط§ظ„ط¢ظ† â€¢ 81 ظˆظ„ط§ظٹط©
-                      </div>
-                    </div>
-                  </Link>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="px-5 py-3.5 bg-[#04070d] border-t border-white/10 flex items-center justify-between text-[10px] text-slate-400 shrink-0">
-            <span className="inline-flex items-center gap-1.5 font-bold text-emerald-300">
-              <Activity className="w-3.5 h-3.5 animate-pulse" />
-              <span>ط§ظ„ظ†ط¸ط§ظ… ظ…طھطµظ„ ظˆظٹط¹ظ…ظ„ ط¨ظƒظپط§ط،ط©</span>
-            </span>
-            <span className="inline-flex items-center gap-1 font-bold text-slate-400">
-              <HeartPulse className="w-3.5 h-3.5 text-cyan-400" />
-              <span>81 ظˆظ„ط§ظٹط© طھط±ظƒظٹط©</span>
-            </span>
-          </div>
-        </aside>
-      </div>
-
-      <nav
-        dir="rtl"
-        aria-hidden={mobileMenuOpen}
-        className={`lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#060b16]/92 backdrop-blur-2xl border-t border-white/10 px-2 py-1.5 shadow-[0_-10px_30px_rgba(0,0,0,0.65)] transition-all duration-300 ${
-          mobileMenuOpen
-            ? 'translate-y-full opacity-0 pointer-events-none'
-            : 'translate-y-0 opacity-100'
-        }`}
-      >
-        <div className="grid grid-cols-4 gap-1 max-w-md mx-auto">
-          {[
-            { href: '/', label: 'ط§ظ„ط±ط¦ظٹط³ظٹط©', icon: Home },
-            { href: '/pharmacies', label: 'ط§ظ„طµظٹط¯ظ„ظٹط§طھ', icon: Building2 },
-            {
-              href: smartOrderHref,
-              label: isAdmin ? 'ط§ظ„ط¥ط¯ط§ط±ط©' : isCourier ? 'ط§ظ„ط±ط­ظ„ط§طھ' : 'ط·ظ„ط¨ ط¯ظˆط§ط،',
-              icon: isAdmin ? ShieldCheck : Pill,
-              overrideHref: isAdmin ? '/admin' : smartOrderHref,
-            },
-            { href: '/services', label: 'ط®ط¯ظ…ط§طھظ†ط§', icon: Layers },
-          ].map((tab) => {
-            const targetHref = tab.overrideHref || tab.href;
-            const Icon = tab.icon;
-            const isActive = pathname === targetHref;
-            return (
-              <Link
-                key={tab.label}
-                href={targetHref}
-                className={`flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-2xl transition ${
-                  isActive
-                    ? 'bg-cyan-500/15 border border-cyan-400/35 text-cyan-300'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Icon className={`w-4 h-4 ${isActive ? 'text-cyan-300' : ''}`} />
-                <span className="text-[10px] font-extrabold truncate">{tab.label}</span>
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
-    </>
   );
 }
