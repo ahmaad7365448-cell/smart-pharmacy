@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Ban, Hourglass, RefreshCw, ShieldAlert, UserCheck } from 'lucide-react';
 import { useUserRole } from '@/lib/useUserRole';
 import { getSupabaseBrowserClient } from '@/lib/supabaseBrowser';
 import PatientRequestsView from '@/components/requests/PatientRequestsView';
@@ -107,27 +109,64 @@ export default function RequestsDeliveryBoardPage() {
   const router = useRouter();
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
   const { user, role: hookRole, loading: authLoading } = useUserRole();
-  const [profileRole, setProfileRole] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    async function syncProfileRole() {
-      if (!user?.id) return;
+  const [profileRole, setProfileRole] = useState<string | null>(null);
+  const [approvalStatus, setApprovalStatus] = useState<string>('pending');
+  const [rejectionReason, setRejectionReason] = useState<string>('');
+  const [checkingApproval, setCheckingApproval] = useState<boolean>(true);
+
+  const syncProfileAccess = useCallback(async () => {
+    if (!user?.id) {
+      setCheckingApproval(false);
+      return;
+    }
+
+    setCheckingApproval(true);
+    try {
       const { data } = await supabase
         .from('profiles')
-        .select('role')
+        .select('role, approval_status, verification_status, courier_status, rejection_reason')
         .eq('id', user.id)
         .maybeSingle();
 
-      if (active && data?.role) {
-        setProfileRole(String(data.role));
+      if (data) {
+        if (data.role) {
+          setProfileRole(String(data.role));
+        }
+
+        const rawApproval = String(
+          data.approval_status ||
+            data.verification_status ||
+            data.courier_status ||
+            user.approvalStatus ||
+            'pending'
+        )
+          .trim()
+          .toLowerCase();
+
+        const normalizedApproval =
+          rawApproval === 'approved' || rawApproval === 'active' || rawApproval === 'verified'
+            ? 'approved'
+            : rawApproval === 'rejected' || rawApproval === 'suspended' || rawApproval === 'banned'
+              ? 'rejected'
+              : 'pending';
+
+        setApprovalStatus(normalizedApproval);
+        setRejectionReason(String(data.rejection_reason || ''));
+      } else {
+        const fallbackApproval = String(user.approvalStatus || 'pending').toLowerCase();
+        setApprovalStatus(fallbackApproval === 'approved' ? 'approved' : 'pending');
       }
+    } finally {
+      setCheckingApproval(false);
     }
-    syncProfileRole();
-    return () => {
-      active = false;
-    };
-  }, [supabase, user?.id]);
+  }, [supabase, user]);
+
+  useEffect(() => {
+    if (!authLoading) {
+      syncProfileAccess();
+    }
+  }, [authLoading, syncProfileAccess]);
 
   const normalizedRole = String(profileRole || hookRole || 'guest').toLowerCase();
   const isCourier =
@@ -136,6 +175,8 @@ export default function RequestsDeliveryBoardPage() {
     normalizedRole === 'delivery';
   const isAdmin = normalizedRole === 'admin' || normalizedRole === 'super_admin';
   const isPatient = !isCourier && !isAdmin;
+  const isApprovedCourier = isCourier && approvalStatus === 'approved';
+  const isBlockedCourier = isCourier && !isAdmin && !isApprovedCourier;
 
   const [activeTable, setActiveTable] = useState<string>('requests');
   const [requests, setRequests] = useState<NormalizedRequest[]>([]);
@@ -188,7 +229,7 @@ export default function RequestsDeliveryBoardPage() {
 
   const fetchRequests = useCallback(
     async (silent = false) => {
-      if (!user) return;
+      if (!user || checkingApproval || isBlockedCourier) return;
       if (!silent) setLoadingData(true);
       else setRefreshing(true);
 
@@ -264,17 +305,17 @@ export default function RequestsDeliveryBoardPage() {
         setRefreshing(false);
       }
     },
-    [supabase, user, isPatient]
+    [supabase, user, isPatient, checkingApproval, isBlockedCourier]
   );
 
   useEffect(() => {
-    if (!authLoading && user) {
+    if (!authLoading && !checkingApproval && user && !isBlockedCourier) {
       fetchRequests();
     }
-  }, [authLoading, user, fetchRequests]);
+  }, [authLoading, checkingApproval, user, isBlockedCourier, fetchRequests]);
 
   useEffect(() => {
-    if (!user?.id || !activeTable) return;
+    if (!user?.id || !activeTable || isBlockedCourier) return;
 
     const uniqueTopic = `delivery-board-${activeTable}-${user.id}-${Date.now()}`;
     const channel = supabase
@@ -298,10 +339,10 @@ export default function RequestsDeliveryBoardPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [supabase, user?.id, activeTable, fetchRequests]);
+  }, [supabase, user?.id, activeTable, isBlockedCourier, fetchRequests]);
 
   async function handleAcceptDelivery(requestId: string) {
-    if (!user) return;
+    if (!user || isBlockedCourier) return;
     setActionLoadingId(requestId);
     setErrorMsg(null);
     try {
@@ -343,6 +384,7 @@ export default function RequestsDeliveryBoardPage() {
   }
 
   async function handleCompleteDelivery(requestId: string) {
+    if (isBlockedCourier) return;
     setActionLoadingId(requestId);
     setErrorMsg(null);
     try {
@@ -466,11 +508,87 @@ export default function RequestsDeliveryBoardPage() {
     }
   }
 
-  if (authLoading || (!user && normalizedRole === 'guest')) {
+  if (authLoading || checkingApproval || (!user && normalizedRole === 'guest')) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 text-slate-300">
         <div className="w-10 h-10 rounded-2xl border-2 border-cyan-400 border-t-transparent animate-spin" />
         <p className="text-xs font-extrabold text-cyan-200">جاري التحقق من صلاحيات الوصول...</p>
+      </div>
+    );
+  }
+
+  // بوابة حماية صارمة: منع أي مندوب غير معتمد من دخول لوحة التوصيل أو مشاهدة الطلبات
+  if (isBlockedCourier) {
+    const isRejected = approvalStatus === 'rejected';
+    return (
+      <div dir="rtl" className="max-w-2xl mx-auto py-12 px-4">
+        <div
+          className={`rounded-3xl border p-7 sm:p-9 shadow-2xl space-y-6 ${
+            isRejected
+              ? 'bg-gradient-to-b from-rose-500/15 to-[#080e1a] border-rose-400/45'
+              : 'bg-gradient-to-b from-amber-500/15 to-[#080e1a] border-amber-400/45'
+          }`}
+        >
+          <div className="flex items-start gap-4">
+            <div
+              className={`w-14 h-14 rounded-2xl border flex items-center justify-center shrink-0 ${
+                isRejected
+                  ? 'bg-rose-500/20 border-rose-400/40 text-rose-300'
+                  : 'bg-amber-500/20 border-amber-400/40 text-amber-300'
+              }`}
+            >
+              {isRejected ? (
+                <Ban className="w-7 h-7" />
+              ) : (
+                <Hourglass className="w-7 h-7 animate-pulse" />
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-black text-slate-200">
+                <ShieldAlert className="w-3.5 h-3.5 text-amber-300" />
+                <span>بوابة أمان المناديب</span>
+              </div>
+
+              <h1
+                className={`text-lg sm:text-xl font-black ${
+                  isRejected ? 'text-rose-200' : 'text-amber-200'
+                }`}
+              >
+                {isRejected
+                  ? 'تم رفض طلب الانضمام أو إيقاف حساب التوصيل'
+                  : 'لوحة التوصيل مقفلة لحين اعتماد حسابك من الإدارة'}
+              </h1>
+
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                {isRejected
+                  ? rejectionReason
+                    ? `سبب القرار الإداري: ${rejectionReason}`
+                    : 'تعذر تفعيل حساب التوصيل الخاص بك. يرجى التواصل مع إدارة المنصة لمراجعة وثائقك.'
+                  : 'تم استلام طلب انضمامك وصورة الهوية / الكيملك بنجاح. لا يُسمح بالاطلاع على طلبات المرضى أو قبول أي مهمة توصيل إلا بعد تدقيق وثائقك والموافقة عليها من إدارة صيدليتي الذكية.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-white/10">
+            <button
+              type="button"
+              onClick={syncProfileAccess}
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 text-xs font-black transition cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>التحقق من حالة الموافقة</span>
+            </button>
+
+            <Link
+              href="/account"
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-white text-xs font-extrabold transition"
+            >
+              <UserCheck className="w-4 h-4 text-cyan-300" />
+              <span>العودة إلى ملف الحساب</span>
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }

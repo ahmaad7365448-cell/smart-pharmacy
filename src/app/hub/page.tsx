@@ -8,9 +8,11 @@ import {
   AlertTriangle,
   ArrowLeft,
   Award,
+  Ban,
   Building2,
   CheckCircle2,
   HeartHandshake,
+  Hourglass,
   MapPin,
   MessageSquare,
   Pill,
@@ -377,6 +379,7 @@ export default function HomeWelcomePage() {
   const isAdmin = normalizedRole === 'admin' || normalizedRole === 'super_admin';
   const isCourier = normalizedRole === 'courier';
 
+  const [approvalStatus, setApprovalStatus] = useState<string>('pending');
   const [availableCount, setAvailableCount] = useState<number>(0);
   const [completedCount, setCompletedCount] = useState<number>(0);
   const [subscriptionExpiresAt, setSubscriptionExpiresAt] = useState<string | null>(null);
@@ -388,11 +391,15 @@ export default function HomeWelcomePage() {
   const pharmacyParallax = useCardParallax();
   const pledgeParallax = useCardParallax();
 
-  // جلب ومزامنة حالة اشتراك الديليفري من جدول profiles (عمود trial_ends_at / subscription_expires_at)
+  const isApprovedCourier = isCourier && approvalStatus === 'approved';
+  const isPendingCourier = isCourier && !isAdmin && !isApprovedCourier;
+
+  // جلب حالة الاعتماد واشتراك المندوب من جدول profiles
   useEffect(() => {
     if (loading) return;
 
     if (!isLoggedIn || !isCourier || !user) {
+      setApprovalStatus('approved');
       setSubscriptionExpiresAt(null);
       setCheckingSubscription(false);
       return;
@@ -400,6 +407,9 @@ export default function HomeWelcomePage() {
 
     let cancelled = false;
     const localKey = `sp_courier_sub_exp_${user.id}`;
+
+    const initialApproval = String(user.approvalStatus || 'pending').toLowerCase();
+    setApprovalStatus(initialApproval === 'approved' ? 'approved' : 'pending');
 
     try {
       const cachedExpiry = window.localStorage.getItem(localKey);
@@ -410,30 +420,49 @@ export default function HomeWelcomePage() {
       // تجاهل
     }
 
-    const fetchCourierSubscription = async () => {
+    const fetchCourierProfile = async () => {
       try {
         const { data: profile, error } = await supabase
           .from('profiles')
-          .select('trial_ends_at, subscription_expires_at, subscription_status')
+          .select(
+            'approval_status, verification_status, courier_status, trial_ends_at, subscription_expires_at, subscription_status'
+          )
           .eq('id', user.id)
           .maybeSingle();
 
-        if (!error && profile) {
+        if (!error && profile && !cancelled) {
           const row = profile as Record<string, unknown>;
+          const rawApproval = String(
+            row.approval_status || row.verification_status || row.courier_status || 'pending'
+          )
+            .trim()
+            .toLowerCase();
+
+          const normalizedApproval =
+            rawApproval === 'approved' || rawApproval === 'active' || rawApproval === 'verified'
+              ? 'approved'
+              : rawApproval === 'rejected' ||
+                  rawApproval === 'suspended' ||
+                  rawApproval === 'banned'
+                ? 'rejected'
+                : 'pending';
+
+          setApprovalStatus(normalizedApproval);
+
           const foundExpiry =
             (typeof row.trial_ends_at === 'string' && row.trial_ends_at) ||
             (typeof row.subscription_expires_at === 'string' && row.subscription_expires_at) ||
             null;
 
-          if (foundExpiry) {
-            if (!cancelled) setSubscriptionExpiresAt(foundExpiry);
+          if (foundExpiry && normalizedApproval === 'approved') {
+            setSubscriptionExpiresAt(foundExpiry);
             try {
               window.localStorage.setItem(localKey, foundExpiry);
             } catch {
               // تجاهل
             }
-          } else if (row.subscription_status === 'expired') {
-            if (!cancelled) setSubscriptionExpiresAt(null);
+          } else {
+            setSubscriptionExpiresAt(null);
             try {
               window.localStorage.removeItem(localKey);
             } catch {
@@ -442,7 +471,7 @@ export default function HomeWelcomePage() {
           }
         }
       } catch {
-        // الحفاظ على القيمة المخزنة محلياً عند تعذر الاتصال
+        // الحفاظ على الحالة الحالية عند تعذر الاتصال
       } finally {
         if (!cancelled) {
           setCheckingSubscription(false);
@@ -450,7 +479,7 @@ export default function HomeWelcomePage() {
       }
     };
 
-    fetchCourierSubscription();
+    fetchCourierProfile();
 
     const syncLocalExpiry = () => {
       try {
@@ -471,13 +500,9 @@ export default function HomeWelcomePage() {
     };
   }, [loading, isLoggedIn, isCourier, user, supabase]);
 
-  // منطق إظهار وإخفاء الزر:
-  // - مخفي تماماً لغير الديليفري (المرضى والزوار)
-  // - مخفي للديليفري المشترك ومتبقٍ في اشتراكه أكثر من 3 أيام
-  // - يظهر للتنبيه قبل انتهاء الاشتراك بـ 3 أيام أو أقل
-  // - يظهر عند انتهاء الاشتراك أو عدم الاشتراك
+  // منطق إظهار زر التنبيه بالاشتراك: يظهر فقط للمندوب المعتمد من الإدارة
   const subscriptionAlertState = useMemo(() => {
-    if (!isLoggedIn || !isCourier || checkingSubscription) {
+    if (!isLoggedIn || !isApprovedCourier || checkingSubscription) {
       return { showButton: false, isExpiringSoon: false, daysLeft: 0 };
     }
 
@@ -501,10 +526,14 @@ export default function HomeWelcomePage() {
     }
 
     return { showButton: false, isExpiringSoon: false, daysLeft };
-  }, [isLoggedIn, isCourier, checkingSubscription, subscriptionExpiresAt]);
+  }, [isLoggedIn, isApprovedCourier, checkingSubscription, subscriptionExpiresAt]);
 
   const loadLiveStats = useCallback(async () => {
-    if (!user) return;
+    if (!user || isPendingCourier) {
+      setAvailableCount(0);
+      setCompletedCount(0);
+      return;
+    }
     try {
       for (const tableName of CANDIDATE_TABLES) {
         const { data, error } = await supabase
@@ -537,7 +566,7 @@ export default function HomeWelcomePage() {
     } catch {
       // الحفاظ على القيم الافتراضية
     }
-  }, [supabase, user, isCourier, isAdmin]);
+  }, [supabase, user, isCourier, isAdmin, isPendingCourier]);
 
   useEffect(() => {
     if (!loading && user) {
@@ -548,24 +577,33 @@ export default function HomeWelcomePage() {
   const heroBoxTitle = isAdmin
     ? 'مرحباً بك في لوحة الإدارة'
     : isCourier
-      ? 'مرحباً بك في لوحة التوصيل'
+      ? isApprovedCourier
+        ? 'مرحباً بك في لوحة التوصيل'
+        : 'طلب الانضمام قيد المراجعة'
       : 'مرحباً بك في صيدليتي الذكية';
 
   const divisionTitle = isAdmin
     ? 'غرفة القيادة والاعتماد المركزي'
     : isCourier
-      ? 'فيلق الاستجابة اللوجستية الطبية'
+      ? isApprovedCourier
+        ? 'فيلق الاستجابة اللوجستية الطبية'
+        : 'بانتظار تدقيق الوثائق واعتماد الإدارة'
       : 'منظومة الرعاية والتوصيل الدوائي';
 
   const userCity = (user as unknown as { city?: string })?.city || 'Bursa';
   const displayName = user?.fullName || 'زائرنا الكريم';
 
-  const requestsHref = isLoggedIn
-    ? '/requests'
-    : `/login?redirectTo=${encodeURIComponent('/requests')}`;
-  const messagesHref = isLoggedIn
-    ? '/messages'
-    : `/login?redirectTo=${encodeURIComponent('/messages')}`;
+  const requestsHref = !isLoggedIn
+    ? `/login?redirectTo=${encodeURIComponent('/requests')}`
+    : isPendingCourier
+      ? '/account'
+      : '/requests';
+
+  const messagesHref = !isLoggedIn
+    ? `/login?redirectTo=${encodeURIComponent('/messages')}`
+    : isPendingCourier
+      ? '/account'
+      : '/messages';
 
   return (
     <div dir="rtl" className="space-y-12 pb-12">
@@ -678,7 +716,7 @@ export default function HomeWelcomePage() {
 
             <div className="text-2xl sm:text-3xl font-black text-white leading-snug">
               {isLoggedIn ? (
-                isCourier && user ? (
+                isApprovedCourier && user ? (
                   <div className="flex flex-wrap items-center gap-2.5">
                     <span>أهلاً بك مجدداً،</span>
                     <CourierVerifiedBadge courierId={user.id} courierName={displayName} />
@@ -705,10 +743,24 @@ export default function HomeWelcomePage() {
               </span>
 
               {isLoggedIn ? (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[11px] font-black">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>حساب معتمد</span>
-                </span>
+                isPendingCourier ? (
+                  approvalStatus === 'rejected' ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/45 text-rose-300 text-[11px] font-black">
+                      <Ban className="w-3.5 h-3.5" />
+                      <span>مرفوض / موقوف</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/45 text-amber-200 text-[11px] font-black">
+                      <Hourglass className="w-3.5 h-3.5 animate-pulse" />
+                      <span>بانتظار موافقة الإدارة</span>
+                    </span>
+                  )
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[11px] font-black">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>حساب معتمد</span>
+                  </span>
+                )
               ) : (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/45 text-cyan-200 text-[11px] font-black">
                   <Sparkles className="w-3.5 h-3.5" />
@@ -728,9 +780,11 @@ export default function HomeWelcomePage() {
             </div>
 
             <p className="text-xs sm:text-sm text-slate-300/90 leading-relaxed max-w-xl">
-              {isCourier || isAdmin
-                ? 'أنت حلقة الوصل الإنسانية بين الصيدلية والمريض؛ ما توصله اليوم هو طمأنينة لأسرة تنتظرك، ونعتز بأمانتك والتزامك بعدم استغلال حاجة أي مريض.'
-                : 'نربطك بأقرب صيدلية مناوبة مفتوحة وبمندوبي التوصيل المعتمدين في ولايتك لضمان وصول دوائك بسرعة وأمان تام.'}
+              {isPendingCourier
+                ? 'طلب انضمامك كمندوب توصيل قيد المراجعة والتدقيق من قبل إدارة المنصة. ستُفتح لك لوحة التوصيل وتبدأ فترتك التجريبية المجانية فور اعتماد حسابك.'
+                : isCourier || isAdmin
+                  ? 'أنت حلقة الوصل الإنسانية بين الصيدلية والمريض؛ ما توصله اليوم هو طمأنينة لأسرة تنتظرك، ونعتز بأمانتك والتزامك بعدم استغلال حاجة أي مريض.'
+                  : 'نربطك بأقرب صيدلية مناوبة مفتوحة وبمندوبي التوصيل المعتمدين في ولايتك لضمان وصول دوائك بسرعة وأمان تام.'}
             </p>
 
             <div className="w-full max-w-md grid grid-cols-2 gap-3 pt-1">
@@ -748,10 +802,14 @@ export default function HomeWelcomePage() {
                 className="rounded-2xl bg-[#091726]/90 border border-cyan-400/25 hover:border-cyan-400/55 px-4 py-3 flex flex-col justify-between transition"
               >
                 <span className="text-xs font-extrabold text-slate-300">
-                  {isCourier || isAdmin ? 'الطلبات متاحة' : 'طلبات قيد المتابعة'}
+                  {isPendingCourier
+                    ? 'حالة الاعتماد'
+                    : isCourier || isAdmin
+                      ? 'الطلبات متاحة'
+                      : 'طلبات قيد المتابعة'}
                 </span>
                 <span className="text-2xl sm:text-3xl font-black text-cyan-300 mt-1">
-                  {availableCount}
+                  {isPendingCourier ? 'قيد المراجعة' : availableCount}
                 </span>
               </Link>
             </div>
@@ -812,13 +870,19 @@ export default function HomeWelcomePage() {
             </div>
 
             <h2 className="text-lg sm:text-xl font-black text-white pt-1">
-              {isCourier || isAdmin ? 'طلبات التوصيل المتاحة' : 'طلب توصيل دواء الآن'}
+              {isPendingCourier
+                ? 'متابعة حالة طلب الانضمام'
+                : isCourier || isAdmin
+                  ? 'طلبات التوصيل المتاحة'
+                  : 'طلب توصيل دواء الآن'}
             </h2>
 
             <p className="text-xs text-slate-300/85 leading-relaxed min-h-[38px]">
-              {isCourier || isAdmin
-                ? 'تصفح طلبات الأدوية في ولايتك واقبل المهام القريبة من موقعك.'
-                : 'أرسل اسم الدواء أو رمز الوصفة الإلكترونية E-Reçete ليصلك بأسرع وقت.'}
+              {isPendingCourier
+                ? 'حسابك قيد التدقيق الإداري؛ ستُفتح لك لوحة الطلبات فور موافقة الإدارة.'
+                : isCourier || isAdmin
+                  ? 'تصفح طلبات الأدوية في ولايتك واقبل المهام القريبة من موقعك.'
+                  : 'أرسل اسم الدواء أو رمز الوصفة الإلكترونية E-Reçete ليصلك بأسرع وقت.'}
             </p>
           </div>
 
@@ -840,7 +904,7 @@ export default function HomeWelcomePage() {
 
           <div className="relative z-10 pt-1">
             <span className="inline-flex items-center gap-1.5 text-xs font-black text-cyan-300 group-hover:translate-x-[-3px] transition-transform">
-              <span>فتح لوحة الطلبات</span>
+              <span>{isPendingCourier ? 'الانتقال لصفحة الحساب' : 'فتح لوحة الطلبات'}</span>
               <ArrowLeft className="w-4 h-4" />
             </span>
           </div>
