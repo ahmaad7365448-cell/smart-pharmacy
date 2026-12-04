@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
 import {
   ArrowRight,
+  ArrowLeft,
   Pill,
   Building2,
   Sparkles,
@@ -23,6 +24,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { useUserRole } from '@/lib/useUserRole';
+import { useLanguage } from '@/context/LanguageContext';
 
 const processedContactImageCache = new Map<string, string>();
 
@@ -70,9 +72,6 @@ function getAuthenticatedSupabase() {
   });
 }
 
-/**
- * يحمّل مجسم 3D من مجلد public ويزيل الخلفية الداكنة عبر Canvas ليطفو بشفافية نقية داخل البطاقة
- */
 function TransparentMini3DRender({
   basePath,
   alt,
@@ -275,46 +274,41 @@ function TransparentMini3DRender({
   );
 }
 
-type TicketCategory =
-  | 'مشكلة في طلب دواء'
-  | 'استفسار صيدلية مناوبة'
-  | 'تواصل واقتراحات'
-  | 'بلاغ تقني';
-
-type TicketPriority = 'عادي' | 'عاجل' | 'حرج';
+type TicketCategory = 'order' | 'pharmacy' | 'feedback' | 'tech';
+type TicketPriority = 'normal' | 'urgent' | 'critical';
 
 const CATEGORIES: {
   id: TicketCategory;
-  label: string;
-  hint: string;
+  labelKey: string;
+  hintKey: string;
   basePath: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   {
-    id: 'مشكلة في طلب دواء',
-    label: 'مشكلة في طلب دواء',
-    hint: 'متابعة التوصيل أو الوصفة',
+    id: 'order',
+    labelKey: 'contact.catOrderTitle',
+    hintKey: 'contact.catOrderHint',
     basePath: '/contact-cat-order-3d',
     icon: Pill,
   },
   {
-    id: 'استفسار صيدلية مناوبة',
-    label: 'استفسار صيدلية مناوبة',
-    hint: 'الموقع أو ساعات المناوبة',
+    id: 'pharmacy',
+    labelKey: 'contact.catPharmacyTitle',
+    hintKey: 'contact.catPharmacyHint',
     basePath: '/contact-cat-pharmacy-3d',
     icon: Building2,
   },
   {
-    id: 'تواصل واقتراحات',
-    label: 'تواصل واقتراحات',
-    hint: 'شراكات ومقترحات تطوير',
+    id: 'feedback',
+    labelKey: 'contact.catFeedbackTitle',
+    hintKey: 'contact.catFeedbackHint',
     basePath: '/contact-cat-feedback-3d',
     icon: Sparkles,
   },
   {
-    id: 'بلاغ تقني',
-    label: 'بلاغ تقني',
-    hint: 'الحساب أو الإشعارات',
+    id: 'tech',
+    labelKey: 'contact.catTechTitle',
+    hintKey: 'contact.catTechHint',
     basePath: '/contact-cat-tech-3d',
     icon: LifeBuoy,
   },
@@ -322,30 +316,30 @@ const CATEGORIES: {
 
 const PRIORITIES: {
   id: TicketPriority;
-  label: string;
+  labelKey: string;
   dotColor: string;
   pillActive: string;
   receiptBadge: string;
 }[] = [
   {
-    id: 'عادي',
-    label: 'عادي',
+    id: 'normal',
+    labelKey: 'contact.priorityNormal',
     dotColor: 'bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.85)]',
     pillActive:
       'bg-cyan-500/15 text-cyan-200 border-cyan-400/70 shadow-[0_0_20px_rgba(34,211,238,0.16)]',
     receiptBadge: 'bg-cyan-500/15 text-cyan-300 border-cyan-400/35',
   },
   {
-    id: 'عاجل',
-    label: 'عاجل',
+    id: 'urgent',
+    labelKey: 'contact.priorityUrgent',
     dotColor: 'bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.85)]',
     pillActive:
       'bg-amber-500/15 text-amber-200 border-amber-400/70 shadow-[0_0_20px_rgba(245,158,11,0.16)]',
     receiptBadge: 'bg-amber-500/15 text-amber-300 border-amber-400/35',
   },
   {
-    id: 'حرج',
-    label: 'حرج',
+    id: 'critical',
+    labelKey: 'contact.priorityCritical',
     dotColor: 'bg-rose-400 animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.85)]',
     pillActive:
       'bg-rose-500/15 text-rose-200 border-rose-400/70 shadow-[0_0_20px_rgba(244,63,94,0.18)]',
@@ -357,9 +351,10 @@ export default function ContactPage() {
   const router = useRouter();
   const supabase = useMemo(() => getAuthenticatedSupabase(), []);
   const { user } = useUserRole();
+  const { t, dir, isRTL } = useLanguage();
 
-  const [category, setCategory] = useState<TicketCategory>('مشكلة في طلب دواء');
-  const [priority, setPriority] = useState<TicketPriority>('عادي');
+  const [category, setCategory] = useState<TicketCategory>('order');
+  const [priority, setPriority] = useState<TicketPriority>('normal');
   const [fullName, setFullName] = useState('');
   const [contactInfo, setContactInfo] = useState('');
   const [message, setMessage] = useState('');
@@ -425,7 +420,6 @@ export default function ContactPage() {
     e.preventDefault();
     setErrorMsg(null);
 
-    // عند الضغط على إرسال: إذا لم يكن مسجّل الدخول يتم تحويله لصفحة تسجيل الدخول مباشرة
     const { isAuth, token } = await checkIsAuthenticated();
     if (!isAuth) {
       router.push('/login?redirect=/contact');
@@ -433,12 +427,15 @@ export default function ContactPage() {
     }
 
     if (!fullName.trim() || !contactInfo.trim() || !message.trim()) {
-      setErrorMsg('يرجى تعبئة كافة الحقول المطلوبة قبل الإرسال.');
+      setErrorMsg(t('contact.errRequiredFields'));
       return;
     }
 
     setSubmitting(true);
     const generatedId = `RX-${Math.floor(100000 + Math.random() * 900000)}`;
+
+    const selectedCat = CATEGORIES.find((c) => c.id === category);
+    const selectedPrio = PRIORITIES.find((p) => p.id === priority);
 
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -451,8 +448,8 @@ export default function ContactPage() {
         headers,
         body: JSON.stringify({
           ticketId: generatedId,
-          category,
-          priority,
+          category: selectedCat ? t(selectedCat.labelKey) : category,
+          priority: selectedPrio ? t(selectedPrio.labelKey) : priority,
           fullName: fullName.trim(),
           name: fullName.trim(),
           contactInfo: contactInfo.trim(),
@@ -464,7 +461,7 @@ export default function ContactPage() {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'تعذر إرسال التذكرة حالياً، يرجى المحاولة مرة أخرى.');
+        throw new Error(data.error || t('contact.errSendFailed'));
       }
 
       const now = new Date().toLocaleTimeString('en-GB', {
@@ -479,7 +476,7 @@ export default function ContactPage() {
         submittedAt: now,
       });
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'حدث خطأ غير متوقع أثناء الإرسال.');
+      setErrorMsg(err instanceof Error ? err.message : t('contact.errUnexpected'));
     } finally {
       setSubmitting(false);
     }
@@ -491,13 +488,15 @@ export default function ContactPage() {
     setErrorMsg(null);
   }
 
-  const activePriorityStyle =
-    PRIORITIES.find((p) => p.id === submittedData?.priority)?.receiptBadge ||
-    PRIORITIES[0].receiptBadge;
+  const submittedPriorityObj =
+    PRIORITIES.find((p) => p.id === submittedData?.priority) || PRIORITIES[0];
+  const submittedCategoryObj =
+    CATEGORIES.find((c) => c.id === submittedData?.category) || CATEGORIES[0];
+
+  const BackArrowIcon = isRTL ? ArrowRight : ArrowLeft;
 
   return (
-    <div dir="rtl" className="relative max-w-[820px] mx-auto py-4 sm:py-8 px-1 space-y-7 sm:space-y-9">
-      {/* إضاءة محيطية ناعمة */}
+    <div dir={dir} className="relative max-w-[820px] mx-auto py-4 sm:py-8 px-1 space-y-7 sm:space-y-9">
       <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[34rem] h-[22rem] rounded-full bg-cyan-500/[0.08] blur-[120px]" />
 
       {/* شريط التنقل العلوي */}
@@ -506,13 +505,13 @@ export default function ContactPage() {
           href="/"
           className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-cyan-300 transition-colors"
         >
-          <ArrowRight className="w-4 h-4" />
-          <span>العودة للرئيسية</span>
+          <BackArrowIcon className="w-4 h-4" />
+          <span>{t('common.backHome')}</span>
         </Link>
 
         <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-[11px] font-extrabold text-emerald-300">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-          <span>مركز الدعم نشط 24/7</span>
+          <span>{t('contact.supportActiveBadge')}</span>
         </span>
       </div>
 
@@ -520,18 +519,22 @@ export default function ContactPage() {
       <div className="relative z-10 text-center max-w-2xl mx-auto space-y-2.5">
         <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-cyan-500/10 border border-cyan-400/25 text-[11px] font-extrabold text-cyan-300">
           <Layers className="w-3.5 h-3.5" />
-          <span>بوابة الدعم والمتابعة • GLOBAL SUPPORT DESK</span>
+          <span>{t('contact.heroBadge')}</span>
         </div>
 
         <h1 className="text-3xl sm:text-4xl lg:text-[2.7rem] font-black text-white tracking-tight leading-tight">
-          تواصل مع{' '}
-          <span className="text-transparent bg-clip-text bg-gradient-to-l from-emerald-300 via-teal-200 to-cyan-300">
-            فريق الدعم
+          {t('contact.heroTitlePrefix')}{' '}
+          <span
+            className={`text-transparent bg-clip-text ${
+              isRTL ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+            } from-emerald-300 via-teal-200 to-cyan-300`}
+          >
+            {t('contact.heroTitleHighlight')}
           </span>
         </h1>
 
         <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-          اختر تصنيف رسالتك ومستوى الأولوية ليتم توجيه تذكرتك مباشرة إلى القسم المختص.
+          {t('contact.heroSubtitle')}
         </p>
       </div>
 
@@ -541,11 +544,10 @@ export default function ContactPage() {
 
         <div className="p-5 sm:p-8 relative">
           {submittedData ? (
-            /* إيصال تأكيد التذكرة بمعايير مؤسسية */
             <div className="py-4 sm:py-6 text-center space-y-6">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/30 text-[10px] font-black tracking-widest uppercase text-emerald-300">
                 <BadgeCheck className="w-3.5 h-3.5" />
-                <span>VERIFIED DISPATCH • تم الإرسال الفوري</span>
+                <span>{t('contact.verifiedDispatchBadge')}</span>
               </div>
 
               <div className="w-16 h-16 rounded-3xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 flex items-center justify-center mx-auto shadow-[0_0_30px_rgba(16,185,129,0.2)]">
@@ -553,20 +555,25 @@ export default function ContactPage() {
               </div>
 
               <div className="space-y-1.5">
-                <h2 className="text-2xl font-black text-white">تم تسجيل تذكرتك بنجاح</h2>
+                <h2 className="text-2xl font-black text-white">{t('contact.receiptTitle')}</h2>
                 <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto leading-relaxed">
-                  أُحيل طلبك فوراً إلى وحدة الاستجابة المختصة، وسيتواصل معك الفريق عبر وسيلة التواصل المسجلة.
+                  {t('contact.receiptDesc')}
                 </p>
               </div>
 
-              {/* بطاقة بيانات التذكرة المرجعية */}
-              <div className="max-w-md mx-auto rounded-2xl border border-white/10 bg-[#050912]/95 divide-y divide-white/[0.08] text-right shadow-inner">
+              <div
+                className={`max-w-md mx-auto rounded-2xl border border-white/10 bg-[#050912]/95 divide-y divide-white/[0.08] ${
+                  isRTL ? 'text-right' : 'text-left'
+                } shadow-inner`}
+              >
                 <div className="flex items-center justify-between px-4 py-3.5">
-                  <span className="text-xs text-slate-400 font-bold">الرقم المرجعي للتذكرة</span>
+                  <span className="text-xs text-slate-400 font-bold">
+                    {t('contact.receiptTicketRef')}
+                  </span>
                   <button
                     type="button"
                     onClick={handleCopyTicket}
-                    title="نسخ رقم التذكرة"
+                    title={t('contact.copyTicketTitle')}
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 text-xs font-black hover:bg-cyan-500/25 transition cursor-pointer"
                   >
                     <span dir="ltr" className="font-mono tracking-wider">
@@ -581,24 +588,32 @@ export default function ContactPage() {
                 </div>
 
                 <div className="flex items-center justify-between px-4 py-3.5 text-xs">
-                  <span className="text-slate-400 font-bold">القسم المختص</span>
-                  <span className="text-white font-extrabold">{submittedData.category}</span>
-                </div>
-
-                <div className="flex items-center justify-between px-4 py-3.5 text-xs">
-                  <span className="text-slate-400 font-bold">مستوى الأولوية</span>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-lg border text-[11px] font-black ${activePriorityStyle}`}
-                  >
-                    {submittedData.priority}
+                  <span className="text-slate-400 font-bold">
+                    {t('contact.receiptDepartment')}
+                  </span>
+                  <span className="text-white font-extrabold">
+                    {t(submittedCategoryObj.labelKey)}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between px-4 py-3.5 text-xs">
-                  <span className="text-slate-400 font-bold">حالة المعالجة</span>
+                  <span className="text-slate-400 font-bold">{t('contact.receiptPriority')}</span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-lg border text-[11px] font-black ${submittedPriorityObj.receiptBadge}`}
+                  >
+                    {t(submittedPriorityObj.labelKey)}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between px-4 py-3.5 text-xs">
+                  <span className="text-slate-400 font-bold">
+                    {t('contact.receiptStatusLabel')}
+                  </span>
                   <span className="inline-flex items-center gap-1.5 text-emerald-300 font-extrabold">
                     <Clock className="w-3.5 h-3.5" />
-                    <span>قيد المراجعة ({submittedData.submittedAt})</span>
+                    <span>
+                      {t('contact.receiptUnderReview', { time: submittedData.submittedAt })}
+                    </span>
                   </span>
                 </div>
               </div>
@@ -607,22 +622,23 @@ export default function ContactPage() {
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-gradient-to-l from-cyan-400 to-teal-400 text-slate-950 font-black text-xs sm:text-sm hover:brightness-105 transition cursor-pointer"
+                  className={`w-full sm:w-auto px-6 py-3 rounded-2xl ${
+                    isRTL ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                  } from-cyan-400 to-teal-400 text-slate-950 font-black text-xs sm:text-sm hover:brightness-105 transition cursor-pointer`}
                 >
-                  إرسال تذكرة جديدة
+                  {t('contact.sendNewTicketBtn')}
                 </button>
                 <button
                   type="button"
                   onClick={handleGoBack}
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 font-extrabold text-xs sm:text-sm transition cursor-pointer"
                 >
-                  <ArrowRight className="w-4 h-4 text-cyan-400" />
-                  <span>الرجوع للخلف</span>
+                  <BackArrowIcon className="w-4 h-4 text-cyan-400" />
+                  <span>{t('contact.goBackBtn')}</span>
                 </button>
               </div>
             </div>
           ) : (
-            /* نموذج التذكرة */
             <form onSubmit={handleSubmit} className="space-y-6">
               {errorMsg && (
                 <div className="rounded-2xl bg-rose-500/15 border border-rose-400/35 px-4 py-3 flex items-center gap-2.5 text-xs text-rose-200 font-bold">
@@ -631,23 +647,28 @@ export default function ContactPage() {
                 </div>
               )}
 
-              {/* 1. تصنيف التذكرة مع المجسمات ثلاثية الأبعاد */}
+              {/* 1. تصنيف التذكرة */}
               <div className="space-y-2.5">
                 <label className="block text-xs font-black text-slate-200">
-                  تصنيف التذكرة
+                  {t('contact.categoryLabel')}
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   {CATEGORIES.map((item) => {
                     const Icon = item.icon;
                     const active = category === item.id;
+                    const labelText = t(item.labelKey);
                     return (
                       <button
                         key={item.id}
                         type="button"
                         onClick={() => setCategory(item.id)}
-                        className={`group flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl border text-right transition-all cursor-pointer ${
+                        className={`group flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl border ${
+                          isRTL ? 'text-right' : 'text-left'
+                        } transition-all cursor-pointer ${
                           active
-                            ? 'bg-gradient-to-l from-cyan-500/16 via-teal-500/10 to-[#081524]/95 border-cyan-400/75 shadow-[0_0_25px_rgba(34,211,238,0.16)]'
+                            ? `${
+                                isRTL ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                              } from-cyan-500/16 via-teal-500/10 to-[#081524]/95 border-cyan-400/75 shadow-[0_0_25px_rgba(34,211,238,0.16)]`
                             : 'bg-[#070e19]/90 border-white/[0.09] hover:border-white/25'
                         }`}
                       >
@@ -667,18 +688,17 @@ export default function ContactPage() {
                                 active ? 'text-white' : 'text-slate-200 group-hover:text-white'
                               }`}
                             >
-                              {item.label}
+                              {labelText}
                             </div>
                             <div className="text-[11px] text-slate-400 truncate mt-0.5">
-                              {item.hint}
+                              {t(item.hintKey)}
                             </div>
                           </div>
                         </div>
 
-                        {/* المجسم 3D المفرغ */}
                         <TransparentMini3DRender
                           basePath={item.basePath}
-                          alt={item.label}
+                          alt={labelText}
                           className="w-[70px] h-[56px]"
                         />
                       </button>
@@ -690,7 +710,7 @@ export default function ContactPage() {
               {/* 2. مستوى الأولوية */}
               <div className="space-y-2.5">
                 <label className="block text-xs font-black text-slate-200">
-                  مستوى الأولوية
+                  {t('contact.priorityLabel')}
                 </label>
                 <div className="grid grid-cols-3 gap-2.5 p-1.5 rounded-2xl bg-[#060c16] border border-white/10">
                   {PRIORITIES.map((item) => {
@@ -707,7 +727,7 @@ export default function ContactPage() {
                         }`}
                       >
                         <span className={`w-2 h-2 rounded-full ${item.dotColor}`} />
-                        <span>{item.label}</span>
+                        <span>{t(item.labelKey)}</span>
                       </button>
                     );
                   })}
@@ -718,7 +738,7 @@ export default function ContactPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="block text-xs font-extrabold text-slate-300">
-                    الاسم الكامل <span className="text-rose-400">*</span>
+                    {t('contact.fullNameLabel')} <span className="text-rose-400">*</span>
                   </label>
                   <div className="relative flex items-center">
                     <input
@@ -726,28 +746,40 @@ export default function ContactPage() {
                       required
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      placeholder="أدخل اسمك الكامل"
-                      className="w-full h-11 bg-[#060c16] border border-white/10 focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/15 rounded-xl px-3.5 pl-10 text-xs sm:text-sm font-bold text-white placeholder:text-slate-500 outline-none transition"
+                      placeholder={t('contact.fullNamePlaceholder')}
+                      className={`w-full h-11 bg-[#060c16] border border-white/10 focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/15 rounded-xl px-3.5 ${
+                        isRTL ? 'pl-10 text-right' : 'pr-10 text-left'
+                      } text-xs sm:text-sm font-bold text-white placeholder:text-slate-500 outline-none transition`}
                     />
-                    <User className="w-4 h-4 text-slate-500 absolute left-3.5 pointer-events-none" />
+                    <User
+                      className={`w-4 h-4 text-slate-500 absolute ${
+                        isRTL ? 'left-3.5' : 'right-3.5'
+                      } pointer-events-none`}
+                    />
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
                   <label className="block text-xs font-extrabold text-slate-300">
-                    الهاتف أو البريد للرد <span className="text-rose-400">*</span>
+                    {t('contact.contactInfoLabel')} <span className="text-rose-400">*</span>
                   </label>
                   <div className="relative flex items-center">
                     <input
                       type="text"
                       required
-                      dir="ltr"
+                      dir={contactInfo ? 'ltr' : dir}
                       value={contactInfo}
                       onChange={(e) => setContactInfo(e.target.value)}
-                      placeholder="05XX XXX XX XX"
-                      className="w-full h-11 bg-[#060c16] border border-white/10 focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/15 rounded-xl px-3.5 pl-10 text-xs sm:text-sm font-mono text-left text-white placeholder:text-slate-500 outline-none transition"
+                      placeholder={t('contact.contactInfoPlaceholder')}
+                      className={`w-full h-11 bg-[#060c16] border border-white/10 focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/15 rounded-xl px-3.5 ${
+                        isRTL ? 'pl-10 text-right' : 'pr-10 text-left'
+                      } text-xs sm:text-sm font-mono text-white placeholder:text-slate-500 placeholder:font-sans outline-none transition`}
                     />
-                    <Phone className="w-4 h-4 text-slate-500 absolute left-3.5 pointer-events-none" />
+                    <Phone
+                      className={`w-4 h-4 text-slate-500 absolute ${
+                        isRTL ? 'left-3.5' : 'right-3.5'
+                      } pointer-events-none`}
+                    />
                   </div>
                 </div>
               </div>
@@ -756,7 +788,7 @@ export default function ContactPage() {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-extrabold text-slate-300">
-                    تفاصيل الرسالة <span className="text-rose-400">*</span>
+                    {t('contact.messageLabel')} <span className="text-rose-400">*</span>
                   </label>
                   <span dir="ltr" className="text-[11px] font-mono text-slate-500">
                     {message.length} / 3000
@@ -768,7 +800,7 @@ export default function ContactPage() {
                   maxLength={3000}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  placeholder="اكتب كافة التفاصيل بوضوح لمساعدتك بأسرع وقت..."
+                  placeholder={t('contact.messagePlaceholder')}
                   className="w-full min-h-[120px] bg-[#060c16] border border-white/10 focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl p-4 text-xs sm:text-sm text-white placeholder:text-slate-500 outline-none resize-y leading-relaxed transition"
                 />
               </div>
@@ -778,15 +810,19 @@ export default function ContactPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full min-h-[50px] py-3.5 px-6 rounded-2xl bg-gradient-to-l from-[#6ee7b7] via-[#34d399] to-[#22d3ee] hover:brightness-105 active:scale-[0.99] disabled:opacity-60 text-slate-950 font-black text-sm shadow-[0_14px_38px_rgba(45,212,191,0.32)] flex items-center justify-center gap-2 transition cursor-pointer"
+                  className={`w-full min-h-[50px] py-3.5 px-6 rounded-2xl ${
+                    isRTL ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                  } from-[#6ee7b7] via-[#34d399] to-[#22d3ee] hover:brightness-105 active:scale-[0.99] disabled:opacity-60 text-slate-950 font-black text-sm shadow-[0_14px_38px_rgba(45,212,191,0.32)] flex items-center justify-center gap-2 transition cursor-pointer`}
                 >
                   <Send className="w-4 h-4 stroke-[2.4]" />
-                  <span>{submitting ? 'جاري إرسال التذكرة...' : 'إرسال التذكرة الآن'}</span>
+                  <span>{submitting ? t('contact.submittingBtn') : t('contact.submitBtn')}</span>
                 </button>
 
                 <Sparkles
                   aria-hidden="true"
-                  className="w-5 h-5 text-cyan-200/80 absolute -bottom-2 -right-1 pointer-events-none drop-shadow-[0_0_8px_rgba(34,211,238,0.9)]"
+                  className={`w-5 h-5 text-cyan-200/80 absolute -bottom-2 ${
+                    isRTL ? '-right-1' : '-left-1'
+                  } pointer-events-none drop-shadow-[0_0_8px_rgba(34,211,238,0.9)]`}
                 />
               </div>
             </form>
@@ -802,10 +838,10 @@ export default function ContactPage() {
           </div>
           <div>
             <div className="font-black text-white text-xs sm:text-sm">
-              حوكمة وسرية البيانات الطبية
+              {t('contact.privacyCardTitle')}
             </div>
             <p className="text-[11px] sm:text-xs text-slate-400 mt-1 leading-relaxed">
-              تُعالج كافة التذاكر والبيانات الشخصية وفق بروتوكولات خصوصية مشفّرة ومعتمدة.
+              {t('contact.privacyCardDesc')}
             </p>
           </div>
         </div>
@@ -816,11 +852,12 @@ export default function ContactPage() {
           </div>
           <div>
             <div className="font-black text-amber-200 text-xs sm:text-sm">
-              بروتوكول الحالات الإسعافية
+              {t('contact.emergencyCardTitle')}
             </div>
             <p className="text-[11px] sm:text-xs text-slate-400 mt-1 leading-relaxed">
-              في الحالات الصحية الطارئة، اتصل فوراً برقم الطوارئ الموحد{' '}
-              <strong className="text-white">112</strong> قبل إرسال أي تذكرة.
+              {t('contact.emergencyCardDescBefore')}{' '}
+              <strong className="text-white">112</strong>{' '}
+              {t('contact.emergencyCardDescAfter')}
             </p>
           </div>
         </div>

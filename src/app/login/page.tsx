@@ -13,6 +13,7 @@ import {
   LogIn,
   UserPlus,
   ArrowRight,
+  ArrowLeft,
   AlertTriangle,
   CheckCircle2,
   Loader2,
@@ -25,6 +26,7 @@ import {
   Hash,
   RefreshCw,
 } from 'lucide-react';
+import { useLanguage } from '@/context/LanguageContext';
 
 const PRIMARY_ADMIN_EMAIL = 'aborame5230200@icloud.com';
 
@@ -49,6 +51,7 @@ function LoginPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const supabase = useMemo(() => getSupabaseBrowser(), []);
+  const { dir, isRTL, t } = useLanguage();
 
   const safeRedirectTo = useMemo(
     () => getSafeRedirectPath(searchParams.get('redirectTo')),
@@ -67,7 +70,6 @@ function LoginPageContent() {
   const [showPassword, setShowPassword] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
 
-  // حالات استعادة كلمة المرور عبر رمز مكون من 6 أرقام
   const [resetMode, setResetMode] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -146,7 +148,7 @@ function LoginPageContent() {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     if (!email.trim() || !password) {
-      setFeedback({ type: 'error', text: 'يرجى إدخال البريد الإلكتروني وكلمة المرور.' });
+      setFeedback({ type: 'error', text: t('login.errEmpty') });
       return;
     }
 
@@ -164,8 +166,8 @@ function LoginPageContent() {
           type: 'error',
           text:
             error?.message === 'Invalid login credentials'
-              ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة.'
-              : error?.message || 'تعذر تسجيل الدخول، يرجى المحاولة مرة أخرى.',
+              ? t('login.errInvalid')
+              : error?.message || t('login.errGeneric'),
         });
         return;
       }
@@ -185,10 +187,7 @@ function LoginPageContent() {
 
   async function handleForgotPassword() {
     if (!email.trim()) {
-      setFeedback({
-        type: 'error',
-        text: 'اكتب بريدك الإلكتروني في الحقل أعلاه أولاً لإرسال رمز التحقق المكون من 6 أرقام.',
-      });
+      setFeedback({ type: 'error', text: t('login.errEmailFirst') });
       return;
     }
 
@@ -208,25 +207,16 @@ function LoginPageContent() {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok || !data.success) {
-        setFeedback({
-          type: 'error',
-          text: data.error || 'تعذر إرسال رمز التحقق، يرجى المحاولة مرة أخرى.',
-        });
+        setFeedback({ type: 'error', text: data.error || t('login.errSendCode') });
         return;
       }
 
       setResetMode(true);
       setOtpCode('');
       setNewPassword('');
-      setFeedback({
-        type: 'success',
-        text: 'تم إرسال رمز التحقق المكون من 6 أرقام إلى بريدك الإلكتروني.',
-      });
+      setFeedback({ type: 'success', text: t('login.okCodeSent') });
     } catch {
-      setFeedback({
-        type: 'error',
-        text: 'تعذر الاتصال بالخادم لإرسال الرمز، تحقق من الإنترنت وأعد المحاولة.',
-      });
+      setFeedback({ type: 'error', text: t('login.errNetwork') });
     } finally {
       setResetLoading(false);
     }
@@ -236,18 +226,12 @@ function LoginPageContent() {
     e.preventDefault();
 
     if (otpCode.trim().length !== 6) {
-      setFeedback({
-        type: 'error',
-        text: 'يرجى إدخال رمز التحقق المكون من 6 أرقام كاملاً.',
-      });
+      setFeedback({ type: 'error', text: t('login.errOtpLen') });
       return;
     }
 
     if (newPassword.length < 6) {
-      setFeedback({
-        type: 'error',
-        text: 'يجب أن تتكون كلمة المرور الجديدة من 6 أحرف أو أرقام على الأقل.',
-      });
+      setFeedback({ type: 'error', text: t('login.errPassLen') });
       return;
     }
 
@@ -268,10 +252,7 @@ function LoginPageContent() {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok || !data.success) {
-        setFeedback({
-          type: 'error',
-          text: data.error || 'تعذر التحقق من الرمز، تأكد من الأرقام وأعد المحاولة.',
-        });
+        setFeedback({ type: 'error', text: data.error || t('login.errVerify') });
         return;
       }
 
@@ -279,15 +260,9 @@ function LoginPageContent() {
       setOtpCode('');
       setNewPassword('');
       setPassword('');
-      setFeedback({
-        type: 'success',
-        text: 'تم تغيير كلمة المرور بنجاح! يمكنك الآن تسجيل الدخول بكلمة المرور الجديدة.',
-      });
+      setFeedback({ type: 'success', text: t('login.okPassChanged') });
     } catch {
-      setFeedback({
-        type: 'error',
-        text: 'حدث خطأ أثناء الاتصال بالخادم، يرجى المحاولة مرة أخرى.',
-      });
+      setFeedback({ type: 'error', text: t('login.errNetwork') });
     } finally {
       setVerifyingReset(false);
     }
@@ -296,11 +271,11 @@ function LoginPageContent() {
   if (checkingSession) {
     return (
       <div
-        dir="rtl"
+        dir={dir}
         className="min-h-screen bg-[#04070d] flex flex-col items-center justify-center gap-3"
       >
         <Loader2 className="w-7 h-7 text-cyan-400 animate-spin" />
-        <span className="text-xs font-bold text-slate-400">جاري التحقق من الجلسة...</span>
+        <span className="text-xs font-bold text-slate-400">{t('common.checkingSession')}</span>
       </div>
     );
   }
@@ -310,13 +285,13 @@ function LoginPageContent() {
   if (safeRedirectTo) registerParams.set('redirectTo', safeRedirectTo);
   const registerQuery = registerParams.toString();
   const registerHref = registerQuery ? `/register?${registerQuery}` : '/register';
+  const BackArrow = isRTL ? ArrowRight : ArrowLeft;
 
   return (
     <div
-      dir="rtl"
+      dir={dir}
       className="relative min-h-screen bg-[#04070d] text-white flex flex-col justify-center py-10 px-4 overflow-x-hidden"
     >
-      {/* خلفية هندسية وإضاءات محيطية */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div
           className="absolute inset-0 opacity-[0.025]"
@@ -336,42 +311,37 @@ function LoginPageContent() {
             href="/"
             className="inline-flex items-center gap-2 text-xs font-bold text-slate-300 hover:text-cyan-300 transition"
           >
-            <ArrowRight className="w-4 h-4" />
-            <span>العودة للرئيسية</span>
+            <BackArrow className="w-4 h-4" />
+            <span>{t('common.backHome')}</span>
           </Link>
 
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/25 text-cyan-300 text-xs font-black">
             <Pill className="w-3.5 h-3.5" />
-            <span>صيدليتي الذكية</span>
+            <span>{t('brand.name')}</span>
           </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          {/* لوحة نموذج الدخول */}
           <div className="lg:col-span-7 bg-[#0a101d]/85 backdrop-blur-2xl border border-white/[0.08] rounded-[2rem] p-6 sm:p-9 shadow-2xl space-y-6">
             <div className="space-y-2">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-800/80 border border-white/10 text-[11px] font-bold text-cyan-300">
                 <LockKeyhole className="w-3.5 h-3.5" />
                 <span>
                   {roleParam === 'courier'
-                    ? 'بوابة دخول مندوبي التوصيل'
+                    ? t('login.portalCourier')
                     : roleParam === 'patient'
-                      ? 'بوابة دخول طالب الدواء (المريض)'
-                      : 'بوابة الدخول الموحّدة'}
+                      ? t('login.portalPatient')
+                      : t('login.portalUnified')}
                 </span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-black text-white">تسجيل الدخول</h1>
-              <p className="text-xs sm:text-sm text-slate-400">
-                أدخل بيانات حسابك للوصول إلى لوحة المرضى أو شبكة مندوبي التوصيل
-              </p>
+              <h1 className="text-2xl sm:text-3xl font-black text-white">{t('login.title')}</h1>
+              <p className="text-xs sm:text-sm text-slate-400">{t('login.subtitle')}</p>
             </div>
 
             {safeRedirectTo?.startsWith('/requests') && (
               <div className="p-3.5 rounded-2xl bg-cyan-500/10 border border-cyan-400/35 text-cyan-200 text-xs font-bold flex items-center gap-2.5">
                 <Pill className="w-4 h-4 text-cyan-400 shrink-0" />
-                <span>
-                  سجّل الدخول الآن ليتم تحويلك تلقائياً إلى نموذج إرسال طلب الدواء وإرفاق الوصفة.
-                </span>
+                <span>{t('login.redirectNote')}</span>
               </div>
             )}
 
@@ -395,9 +365,15 @@ function LoginPageContent() {
             {!resetMode ? (
               <form onSubmit={handleLogin} className="space-y-4">
                 <div className="space-y-2">
-                  <label className="block text-xs font-bold text-slate-200">البريد الإلكتروني</label>
+                  <label className="block text-xs font-bold text-slate-200">
+                    {t('login.emailLabel')}
+                  </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-cyan-400 absolute right-4 top-1/2 -translate-y-1/2" />
+                    <Mail
+                      className={`w-4 h-4 text-cyan-400 absolute ${
+                        isRTL ? 'right-4' : 'left-4'
+                      } top-1/2 -translate-y-1/2`}
+                    />
                     <input
                       type="email"
                       dir="ltr"
@@ -405,14 +381,18 @@ function LoginPageContent() {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="name@example.com"
-                      className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-4 text-sm text-white text-left outline-none transition"
+                      className={`w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 ${
+                        isRTL ? 'pr-11 pl-4' : 'pl-11 pr-4'
+                      } text-sm text-white text-left outline-none transition`}
                     />
                   </div>
                 </div>
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="block text-xs font-bold text-slate-200">كلمة المرور</label>
+                    <label className="block text-xs font-bold text-slate-200">
+                      {t('login.passwordLabel')}
+                    </label>
                     <button
                       type="button"
                       disabled={resetLoading}
@@ -420,11 +400,15 @@ function LoginPageContent() {
                       className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-400 hover:text-cyan-300 transition cursor-pointer disabled:opacity-50"
                     >
                       <KeyRound className="w-3 h-3" />
-                      <span>{resetLoading ? 'جاري إرسال الرمز...' : 'نسيت كلمة المرور؟'}</span>
+                      <span>{resetLoading ? t('login.sendingCode') : t('login.forgotPassword')}</span>
                     </button>
                   </div>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-cyan-400 absolute right-4 top-1/2 -translate-y-1/2" />
+                    <Lock
+                      className={`w-4 h-4 text-cyan-400 absolute ${
+                        isRTL ? 'right-4' : 'left-4'
+                      } top-1/2 -translate-y-1/2`}
+                    />
                     <input
                       type={showPassword ? 'text' : 'password'}
                       dir="ltr"
@@ -438,7 +422,9 @@ function LoginPageContent() {
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
-                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition cursor-pointer"
+                      className={`absolute ${
+                        isRTL ? 'left-3.5' : 'right-3.5'
+                      } top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition cursor-pointer`}
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -447,7 +433,7 @@ function LoginPageContent() {
                   {capsLockOn && (
                     <p className="text-[11px] text-amber-300 font-bold flex items-center gap-1.5">
                       <AlertTriangle className="w-3.5 h-3.5" />
-                      <span>تنبيه: زر الأحرف الكبيرة (Caps Lock) مفعّل حالياً</span>
+                      <span>{t('login.capsLock')}</span>
                     </p>
                   )}
                 </div>
@@ -460,12 +446,12 @@ function LoginPageContent() {
                   {loading ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>جاري التحقق والدخول...</span>
+                      <span>{t('login.submittingBtn')}</span>
                     </>
                   ) : (
                     <>
                       <LogIn className="w-4 h-4" />
-                      <span>دخول إلى حسابي</span>
+                      <span>{t('login.submitBtn')}</span>
                     </>
                   )}
                 </button>
@@ -478,7 +464,7 @@ function LoginPageContent() {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-cyan-300 text-xs font-black">
                     <KeyRound className="w-4 h-4 shrink-0" />
-                    <span>تعيين كلمة مرور جديدة (رمز 6 أرقام)</span>
+                    <span>{t('login.resetTitle')}</span>
                   </div>
                   <button
                     type="button"
@@ -488,12 +474,12 @@ function LoginPageContent() {
                     }}
                     className="text-[11px] font-bold text-slate-400 hover:text-white transition cursor-pointer"
                   >
-                    إلغاء والعودة
+                    {t('login.cancelReturn')}
                   </button>
                 </div>
 
                 <p className="text-[11px] text-slate-400">
-                  أدخل الرمز المكون من 6 أرقام الذي أُرسل إلى{' '}
+                  {t('login.resetSentTo')}{' '}
                   <span dir="ltr" className="text-cyan-300 font-bold">
                     {email.trim()}
                   </span>
@@ -501,10 +487,14 @@ function LoginPageContent() {
 
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-slate-200">
-                    رمز التحقق (6 أرقام)
+                    {t('login.otpLabel')}
                   </label>
                   <div className="relative">
-                    <Hash className="w-4 h-4 text-cyan-400 absolute right-4 top-1/2 -translate-y-1/2" />
+                    <Hash
+                      className={`w-4 h-4 text-cyan-400 absolute ${
+                        isRTL ? 'right-4' : 'left-4'
+                      } top-1/2 -translate-y-1/2`}
+                    />
                     <input
                       type="text"
                       inputMode="numeric"
@@ -512,9 +502,7 @@ function LoginPageContent() {
                       dir="ltr"
                       required
                       value={otpCode}
-                      onChange={(e) =>
-                        setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
-                      }
+                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                       placeholder="000000"
                       className="w-full bg-[#0a101d] border border-slate-700 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-4 text-base font-mono font-bold tracking-[0.45em] text-center text-cyan-300 outline-none transition"
                     />
@@ -523,10 +511,14 @@ function LoginPageContent() {
 
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-slate-200">
-                    كلمة المرور الجديدة
+                    {t('login.newPasswordLabel')}
                   </label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-cyan-400 absolute right-4 top-1/2 -translate-y-1/2" />
+                    <Lock
+                      className={`w-4 h-4 text-cyan-400 absolute ${
+                        isRTL ? 'right-4' : 'left-4'
+                      } top-1/2 -translate-y-1/2`}
+                    />
                     <input
                       type={showNewPassword ? 'text' : 'password'}
                       dir="ltr"
@@ -534,13 +526,15 @@ function LoginPageContent() {
                       minLength={6}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="6 أحرف أو أرقام على الأقل"
+                      placeholder={t('login.newPasswordPlaceholder')}
                       className="w-full bg-[#0a101d] border border-slate-700 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-11 text-sm text-white text-left outline-none transition"
                     />
                     <button
                       type="button"
                       onClick={() => setShowNewPassword((prev) => !prev)}
-                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition cursor-pointer"
+                      className={`absolute ${
+                        isRTL ? 'left-3.5' : 'right-3.5'
+                      } top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition cursor-pointer`}
                     >
                       {showNewPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -560,12 +554,12 @@ function LoginPageContent() {
                     {verifyingReset ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>جاري تأكيد الرمز...</span>
+                        <span>{t('login.verifyingCode')}</span>
                       </>
                     ) : (
                       <>
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>تأكيد الرمز وحفظ كلمة المرور</span>
+                        <span>{t('login.confirmResetBtn')}</span>
                       </>
                     )}
                   </button>
@@ -577,40 +571,34 @@ function LoginPageContent() {
                     className="py-3.5 px-4 rounded-2xl bg-slate-800/90 hover:bg-slate-800 border border-white/10 text-slate-200 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${resetLoading ? 'animate-spin' : ''}`} />
-                    <span>إعادة إرسال الرمز</span>
+                    <span>{t('login.resendCode')}</span>
                   </button>
                 </div>
               </form>
             )}
 
             <div className="pt-4 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-xs text-slate-400">ليس لديك حساب حتى الآن؟</p>
+              <p className="text-xs text-slate-400">{t('login.noAccount')}</p>
               <Link
                 href={registerHref}
                 className="py-2.5 px-5 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-white/10 text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 transition"
               >
                 <UserPlus className="w-4 h-4 text-cyan-400" />
-                <span>إنشاء حساب جديد</span>
+                <span>{t('login.createAccount')}</span>
               </Link>
             </div>
           </div>
 
-          {/* لوحة الثقة والبنية المؤسسية */}
           <div className="lg:col-span-5 bg-gradient-to-b from-[#0d1626] to-[#080d18] border border-cyan-500/20 rounded-[2rem] p-6 sm:p-8 flex flex-col justify-between space-y-6">
             <div className="space-y-4">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[11px] font-extrabold">
                 <Activity className="w-3.5 h-3.5" />
-                <span>بنية صحية ولوجستية موثوقة</span>
+                <span>{t('login.trustBadge')}</span>
               </div>
 
-              <h2 className="text-xl font-black text-white leading-snug">
-                رعاية صيدلانية متكاملة وتوصيل سريع على مدار الساعة
-              </h2>
+              <h2 className="text-xl font-black text-white leading-snug">{t('login.trustTitle')}</h2>
 
-              <p className="text-xs text-slate-400 leading-relaxed">
-                نربط المرضى بأقرب الصيدليات المناوبة وشبكة مندوبي التوصيل المعتمدين في مختلف الولايات
-                التركية وفق أعلى معايير الخصوصية والأمان.
-              </p>
+              <p className="text-xs text-slate-400 leading-relaxed">{t('login.trustDesc')}</p>
 
               <div className="space-y-3 pt-2">
                 <div className="p-3.5 rounded-2xl bg-[#060a14]/80 border border-white/5 flex items-start gap-3">
@@ -618,10 +606,10 @@ function LoginPageContent() {
                     <Clock className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-xs font-extrabold text-white">صيدليات مناوبة 24/7</h3>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      تحديد فوري للصيدليات المفتوحة والمسافة الدقيقة لموقعك
-                    </p>
+                    <h3 className="text-xs font-extrabold text-white">
+                      {t('login.trustCard1Title')}
+                    </h3>
+                    <p className="text-[11px] text-slate-400 mt-0.5">{t('login.trustCard1Desc')}</p>
                   </div>
                 </div>
 
@@ -630,10 +618,10 @@ function LoginPageContent() {
                     <Truck className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-xs font-extrabold text-white">مندوبون موثّقو الهوية</h3>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      مراجعة أمنية شاملة لوثائق الكيملك قبل تفعيل أي مندوب
-                    </p>
+                    <h3 className="text-xs font-extrabold text-white">
+                      {t('login.trustCard2Title')}
+                    </h3>
+                    <p className="text-[11px] text-slate-400 mt-0.5">{t('login.trustCard2Desc')}</p>
                   </div>
                 </div>
               </div>
@@ -641,7 +629,7 @@ function LoginPageContent() {
 
             <div className="pt-4 border-t border-white/10 flex items-center gap-2 text-[11px] text-slate-400">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>اتصال مشفّر بالكامل وعزل صارم لصلاحيات كل حساب</span>
+              <span>{t('login.trustFooter')}</span>
             </div>
           </div>
         </div>
@@ -650,19 +638,22 @@ function LoginPageContent() {
   );
 }
 
+function LoginPageFallback() {
+  const { dir, t } = useLanguage();
+  return (
+    <div
+      dir={dir}
+      className="min-h-screen bg-[#04070d] flex flex-col items-center justify-center gap-3"
+    >
+      <Loader2 className="w-7 h-7 text-cyan-400 animate-spin" />
+      <span className="text-xs font-bold text-slate-400">{t('login.preparing')}</span>
+    </div>
+  );
+}
+
 export default function LoginPage() {
   return (
-    <Suspense
-      fallback={
-        <div
-          dir="rtl"
-          className="min-h-screen bg-[#04070d] flex flex-col items-center justify-center gap-3"
-        >
-          <Loader2 className="w-7 h-7 text-cyan-400 animate-spin" />
-          <span className="text-xs font-bold text-slate-400">جاري تجهيز بوابة الدخول...</span>
-        </div>
-      }
-    >
+    <Suspense fallback={<LoginPageFallback />}>
       <LoginPageContent />
     </Suspense>
   );

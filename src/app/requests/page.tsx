@@ -9,6 +9,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabaseBrowser';
 import PatientRequestsView from '@/components/requests/PatientRequestsView';
 import CourierDeliveryView from '@/components/requests/CourierDeliveryView';
 import type { AttachedPhoto, NormalizedRequest } from '@/types/delivery';
+import { useLanguage } from '@/context/LanguageContext';
 
 const CANDIDATE_TABLES = [
   'requests',
@@ -18,40 +19,6 @@ const CANDIDATE_TABLES = [
   'prescription_requests',
   'orders',
 ];
-
-function mapRowToRequest(row: Record<string, unknown>): NormalizedRequest {
-  return {
-    id: String(row.id ?? ''),
-    userId: (row.patient_id ?? row.user_id ?? row.customer_id ?? null) as string | null,
-    courierId: (row.courier_id ?? row.driver_id ?? row.accepted_by ?? null) as string | null,
-    courierName: String(row.courier_name ?? row.driver_name ?? 'مندوب توصيل معتمد'),
-    patientName: String(
-      row.patient_name ?? row.full_name ?? row.user_name ?? row.customer_name ?? 'مريض مسجل'
-    ),
-    patientPhone: String(row.patient_phone ?? row.phone ?? row.mobile ?? ''),
-    medicationName: String(
-      row.medicine_name ??
-        row.medication_name ??
-        row.title ??
-        row.prescription_text ??
-        row.details ??
-        'وصفة طبية E-Reçete'
-    ),
-    prescriptionCode: String(row.prescription_code ?? row.recete_code ?? row.code ?? ''),
-    prescriptionImageUrl: String(
-      row.prescription_image_url ?? row.recete_image_url ?? row.prescription_url ?? ''
-    ),
-    medicationImageUrl: String(
-      row.medication_image_url ?? row.medicine_image_url ?? row.drug_image_url ?? ''
-    ),
-    pharmacyName: String(row.pharmacy_name ?? row.pharmacy ?? 'صيدلية مناوبة معتمدة'),
-    city: String(row.city ?? row.province ?? 'Bursa'),
-    district: String(row.district ?? row.ilce ?? ''),
-    deliveryAddress: String(row.delivery_address ?? row.address ?? row.location ?? ''),
-    status: String(row.status ?? 'pending'),
-    createdAt: String(row.created_at ?? new Date().toISOString()),
-  };
-}
 
 async function compressImageForUpload(file: File): Promise<Blob> {
   if (typeof window === 'undefined' || !file.type.startsWith('image/')) {
@@ -109,6 +76,111 @@ export default function RequestsDeliveryBoardPage() {
   const router = useRouter();
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
   const { user, role: hookRole, loading: authLoading } = useUserRole();
+  const { dir, t } = useLanguage();
+
+  const mapRowToRequest = useCallback(
+    (row: Record<string, unknown>): NormalizedRequest => {
+      const rawPharmacy = String(row.pharmacy_name ?? row.pharmacy ?? '').trim();
+      const defaultPharmacyPhrases = new Set([
+        '',
+        'أقرب صيدلية مناوبة',
+        'Nearest On-Duty Pharmacy',
+        'En Yakın Nöbetçi Eczane',
+      ]);
+      const resolvedPharmacyName = defaultPharmacyPhrases.has(rawPharmacy)
+        ? t('req.nearestPharmacy')
+        : rawPharmacy;
+
+      const rawMedication = String(
+        row.medicine_name ??
+          row.medication_name ??
+          row.title ??
+          row.prescription_text ??
+          row.details ??
+          ''
+      ).trim();
+
+      const prescriptionCode = String(
+        row.prescription_code ?? row.recete_code ?? row.code ?? ''
+      ).trim();
+
+      const onePhotoPhrases = new Set([
+        'طلب دواء مرفق بصورة',
+        'وصفة طبية مرفقة (صورة)',
+        'Attached Prescription (Photo)',
+        'Ekli Reçete (Fotoğraf)',
+      ]);
+      const twoPhotosPhrases = new Set([
+        'وصفة طبية + صورة علبة دواء',
+        'Prescription + Medication Box Photo',
+        'Reçete + İlaç Kutusu Fotoğrafı',
+      ]);
+      const defaultMedPhrases = new Set([
+        '',
+        'وصفة طبية',
+        'طلب دواء',
+        'Medical Prescription',
+        'Tıbbi Reçete',
+      ]);
+
+      let resolvedMedicationName = rawMedication;
+      if (defaultMedPhrases.has(rawMedication)) {
+        resolvedMedicationName = t('req.defaultPrescription');
+      } else if (onePhotoPhrases.has(rawMedication)) {
+        resolvedMedicationName = t('req.onePhotoTitle');
+      } else if (twoPhotosPhrases.has(rawMedication)) {
+        resolvedMedicationName = t('req.twoPhotosTitle');
+      } else if (
+        prescriptionCode &&
+        (rawMedication.startsWith('وصفة إلكترونية رقم:') ||
+          rawMedication.startsWith('E-Prescription No:') ||
+          rawMedication.startsWith('E-Reçete No:'))
+      ) {
+        resolvedMedicationName = t('req.eReceteTitle').replace('{code}', prescriptionCode);
+      }
+
+      const rawCourierName = String(row.courier_name ?? row.driver_name ?? '').trim();
+      const defaultCourierPhrases = new Set([
+        '',
+        'مندوب توصيل معتمد',
+        'Verified Delivery Courier',
+        'Onaylı Teslimat Kuryesi',
+      ]);
+      const resolvedCourierName = defaultCourierPhrases.has(rawCourierName)
+        ? t('req.defaultCourierName')
+        : rawCourierName;
+
+      return {
+        id: String(row.id ?? ''),
+        userId: (row.patient_id ?? row.user_id ?? row.customer_id ?? null) as string | null,
+        courierId: (row.courier_id ?? row.driver_id ?? row.accepted_by ?? null) as string | null,
+        courierName: resolvedCourierName,
+        patientName: String(
+          row.patient_name ??
+            row.full_name ??
+            row.user_name ??
+            row.customer_name ??
+            t('req.defaultPatientName')
+        ),
+        patientPhone: String(row.patient_phone ?? row.phone ?? row.mobile ?? ''),
+        medicationName: resolvedMedicationName,
+        prescriptionCode,
+        prescriptionImageUrl: String(
+          row.prescription_image_url ?? row.recete_image_url ?? row.prescription_url ?? ''
+        ),
+        medicationImageUrl: String(
+          row.medication_image_url ?? row.medicine_image_url ?? row.drug_image_url ?? ''
+        ),
+        pharmacyName: resolvedPharmacyName,
+        city: String(row.city ?? row.province ?? 'Bursa'),
+        district: String(row.district ?? row.ilce ?? ''),
+        deliveryAddress: String(row.delivery_address ?? row.address ?? row.location ?? ''),
+        status: String(row.status ?? 'pending'),
+        createdAt: String(row.created_at ?? new Date().toISOString()),
+      };
+    },
+    [t]
+  );
 
   const [profileRole, setProfileRole] = useState<string | null>(null);
   const [approvalStatus, setApprovalStatus] = useState<string>('pending');
@@ -224,7 +296,7 @@ export default function RequestsDeliveryBoardPage() {
       return data.publicUrl;
     }
 
-    throw new Error(`فشل رفع الصورة: ${primaryUpload.error.message}`);
+    throw new Error(t('req.errUploadPhoto').replace('{msg}', primaryUpload.error.message));
   }
 
   const fetchRequests = useCallback(
@@ -249,7 +321,7 @@ export default function RequestsDeliveryBoardPage() {
         }
 
         if (!resolvedTable) {
-          setErrorMsg('لم يتم العثور على جدول الطلبات في قاعدة البيانات. تأكد من صلاحيات RLS.');
+          setErrorMsg(t('req.errNoTable'));
           setRequests([]);
           return;
         }
@@ -260,10 +332,15 @@ export default function RequestsDeliveryBoardPage() {
           .map(mapRowToRequest)
           .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
+        const defaultName = t('req.defaultCourierName');
         const courierIds = Array.from(
           new Set(
             mapped
-              .filter((item) => item.courierId && item.courierName === 'مندوب توصيل معتمد')
+              .filter(
+                (item) =>
+                  item.courierId &&
+                  (item.courierName === defaultName || item.courierName === 'مندوب توصيل معتمد')
+              )
               .map((item) => item.courierId as string)
           )
         );
@@ -299,13 +376,13 @@ export default function RequestsDeliveryBoardPage() {
 
         setRequests(visibleList);
       } catch {
-        setErrorMsg('تعذر مزامنة الطلبات حالياً. يرجى المحاولة مرة أخرى.');
+        setErrorMsg(t('req.errSync'));
       } finally {
         setLoadingData(false);
         setRefreshing(false);
       }
     },
-    [supabase, user, isPatient, checkingApproval, isBlockedCourier]
+    [supabase, user, isPatient, checkingApproval, isBlockedCourier, mapRowToRequest, t]
   );
 
   useEffect(() => {
@@ -346,7 +423,7 @@ export default function RequestsDeliveryBoardPage() {
     setActionLoadingId(requestId);
     setErrorMsg(null);
     try {
-      const courierFullName = user.fullName || 'مندوب توصيل معتمد';
+      const courierFullName = user.fullName || t('req.defaultCourierName');
       const { error } = await supabase
         .from(activeTable)
         .update({
@@ -372,7 +449,7 @@ export default function RequestsDeliveryBoardPage() {
             .eq('id', requestId);
 
           if (statusOnlyError) {
-            setErrorMsg(`تعذر قبول الطلب: ${statusOnlyError.message}`);
+            setErrorMsg(t('req.errAccept').replace('{msg}', statusOnlyError.message));
             return;
           }
         }
@@ -394,7 +471,7 @@ export default function RequestsDeliveryBoardPage() {
         .eq('id', requestId);
 
       if (error) {
-        setErrorMsg(`تعذر تأكيد التسليم: ${error.message}`);
+        setErrorMsg(t('req.errComplete').replace('{msg}', error.message));
         return;
       }
       await fetchRequests(true);
@@ -414,7 +491,7 @@ export default function RequestsDeliveryBoardPage() {
     notes: string;
     photos: AttachedPhoto[];
   }): Promise<string | null> {
-    if (!user) return 'يرجى تسجيل الدخول أولاً.';
+    if (!user) return t('req.errLoginFirst');
 
     try {
       let prescriptionImageUrl: string | null = null;
@@ -441,18 +518,21 @@ export default function RequestsDeliveryBoardPage() {
       let resolvedMedication = params.medicationName.trim();
       if (!resolvedMedication) {
         if (params.photos.length > 1) {
-          resolvedMedication = 'طلب مرفق بصورتين';
+          resolvedMedication = t('req.twoPhotosTitle');
         } else if (params.photos.length === 1) {
-          resolvedMedication = 'طلب دواء مرفق بصورة';
+          resolvedMedication = t('req.onePhotoTitle');
         } else {
-          resolvedMedication = `وصفة إلكترونية (${params.prescriptionCode.trim()})`;
+          resolvedMedication = t('req.eReceteTitle').replace(
+            '{code}',
+            params.prescriptionCode.trim()
+          );
         }
       }
 
       const payload: Record<string, unknown> = {
         patient_id: user.id,
         user_id: user.id,
-        patient_name: user.fullName || 'مريض مسجل',
+        patient_name: user.fullName || t('req.defaultPatientName'),
         patient_phone: params.patientPhone.trim(),
         phone: params.patientPhone.trim(),
         title: resolvedMedication,
@@ -461,7 +541,7 @@ export default function RequestsDeliveryBoardPage() {
         prescription_code: params.prescriptionCode.trim() || null,
         prescription_image_url: prescriptionImageUrl,
         medication_image_url: medicationImageUrl,
-        pharmacy_name: params.pharmacyName.trim() || 'أقرب صيدلية مناوبة',
+        pharmacy_name: params.pharmacyName.trim() || t('req.nearestPharmacy'),
         city: params.city,
         district: params.district.trim(),
         delivery_address: resolvedAddress,
@@ -498,21 +578,24 @@ export default function RequestsDeliveryBoardPage() {
       }
 
       if (insertError) {
-        return `تعذر حفظ الطلب: ${insertError.message}`;
+        return t('req.errSave').replace('{msg}', insertError.message);
       }
 
       await fetchRequests(true);
       return null;
     } catch (err: unknown) {
-      return err instanceof Error ? err.message : 'حدث خطأ أثناء رفع الصورة وحفظ الطلب.';
+      return err instanceof Error ? err.message : t('req.errUploadAndSave');
     }
   }
 
   if (authLoading || checkingApproval || (!user && normalizedRole === 'guest')) {
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 text-slate-300">
+      <div
+        dir={dir}
+        className="min-h-[60vh] flex flex-col items-center justify-center gap-3 text-slate-300"
+      >
         <div className="w-10 h-10 rounded-2xl border-2 border-cyan-400 border-t-transparent animate-spin" />
-        <p className="text-xs font-extrabold text-cyan-200">جاري التحقق من صلاحيات الوصول...</p>
+        <p className="text-xs font-extrabold text-cyan-200">{t('req.checkingAccess')}</p>
       </div>
     );
   }
@@ -521,7 +604,7 @@ export default function RequestsDeliveryBoardPage() {
   if (isBlockedCourier) {
     const isRejected = approvalStatus === 'rejected';
     return (
-      <div dir="rtl" className="max-w-2xl mx-auto py-12 px-4">
+      <div dir={dir} className="max-w-2xl mx-auto py-12 px-4">
         <div
           className={`rounded-3xl border p-7 sm:p-9 shadow-2xl space-y-6 ${
             isRejected
@@ -547,7 +630,7 @@ export default function RequestsDeliveryBoardPage() {
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-black text-slate-200">
                 <ShieldAlert className="w-3.5 h-3.5 text-amber-300" />
-                <span>بوابة أمان المناديب</span>
+                <span>{t('req.gateBadge')}</span>
               </div>
 
               <h1
@@ -555,17 +638,15 @@ export default function RequestsDeliveryBoardPage() {
                   isRejected ? 'text-rose-200' : 'text-amber-200'
                 }`}
               >
-                {isRejected
-                  ? 'تم رفض طلب الانضمام أو إيقاف حساب التوصيل'
-                  : 'لوحة التوصيل مقفلة لحين اعتماد حسابك من الإدارة'}
+                {isRejected ? t('req.gateRejectedTitle') : t('req.gatePendingTitle')}
               </h1>
 
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
                 {isRejected
                   ? rejectionReason
-                    ? `سبب القرار الإداري: ${rejectionReason}`
-                    : 'تعذر تفعيل حساب التوصيل الخاص بك. يرجى التواصل مع إدارة المنصة لمراجعة وثائقك.'
-                  : 'تم استلام طلب انضمامك وصورة الهوية / الكيملك بنجاح. لا يُسمح بالاطلاع على طلبات المرضى أو قبول أي مهمة توصيل إلا بعد تدقيق وثائقك والموافقة عليها من إدارة صيدليتي الذكية.'}
+                    ? t('req.gateRejectedReason').replace('{reason}', rejectionReason)
+                    : t('req.gateRejectedDefault')
+                  : t('req.gatePendingDesc')}
               </p>
             </div>
           </div>
@@ -577,7 +658,7 @@ export default function RequestsDeliveryBoardPage() {
               className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 text-xs font-black transition cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" />
-              <span>التحقق من حالة الموافقة</span>
+              <span>{t('req.checkApprovalBtn')}</span>
             </button>
 
             <Link
@@ -585,7 +666,7 @@ export default function RequestsDeliveryBoardPage() {
               className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-white text-xs font-extrabold transition"
             >
               <UserCheck className="w-4 h-4 text-cyan-300" />
-              <span>العودة إلى ملف الحساب</span>
+              <span>{t('req.backAccountBtn')}</span>
             </Link>
           </div>
         </div>
@@ -597,7 +678,7 @@ export default function RequestsDeliveryBoardPage() {
     return (
       <PatientRequestsView
         userId={user.id}
-        userFullName={user.fullName || 'مريض مسجل'}
+        userFullName={user.fullName || t('req.defaultPatientName')}
         requests={requests}
         loadingData={loadingData}
         refreshing={refreshing}

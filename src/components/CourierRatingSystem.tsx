@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createBrowserClient } from '@supabase/ssr';
 import { BadgeCheck, CheckCircle2, Send, Star } from 'lucide-react';
+import { useLanguage } from '@/context/LanguageContext';
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -12,13 +13,6 @@ function getSupabase() {
     '';
   return createBrowserClient(url, key);
 }
-
-const QUICK_TAGS = [
-  'توصيل سريع جداً',
-  'التزام تام بالتسعيرة الرسمية',
-  'تعامل إنساني راقٍ',
-  'حفظ الدواء بعناية',
-];
 
 /**
  * 1. شارة اسم المندوب + التقييم بالنجوم + شارة "موثق" التلقائية
@@ -30,6 +24,7 @@ export function CourierVerifiedBadge({
   courierId: string;
   courierName: string;
 }) {
+  const { t, dir } = useLanguage();
   const supabase = useMemo(() => getSupabase(), []);
   const [stats, setStats] = useState<{
     average_rating: number;
@@ -62,17 +57,17 @@ export function CourierVerifiedBadge({
   }, [courierId, supabase]);
 
   return (
-    <div dir="rtl" className="inline-flex flex-wrap items-center gap-2">
+    <div dir={dir} className="inline-flex flex-wrap items-center gap-2">
       <span className="text-sm font-black text-white">{courierName}</span>
 
       {/* شارة موثق التلقائية */}
       {stats?.is_verified && (
         <span
-          title="مندوب موثوق حاصل على تقييمات مرتفعة"
+          title={t('courRate.verifiedTooltip')}
           className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 text-[11px] font-black shadow-[0_0_14px_rgba(34,211,238,0.25)]"
         >
           <BadgeCheck className="w-3.5 h-3.5 text-cyan-300" />
-          <span>موثق</span>
+          <span>{t('courRate.verifiedBadge')}</span>
         </span>
       )}
 
@@ -85,7 +80,7 @@ export function CourierVerifiedBadge({
         </span>
       ) : (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-slate-400 text-[10px] font-bold">
-          <span>مندوب جديد</span>
+          <span>{t('courRate.newCourierBadge')}</span>
         </span>
       )}
     </div>
@@ -108,6 +103,7 @@ export function RateDeliveryCard({
   patientId: string;
   onRated?: (rating: number) => void;
 }) {
+  const { t, dir } = useLanguage();
   const supabase = useMemo(() => getSupabase(), []);
   const [rating, setRating] = useState<number>(5);
   const [hovered, setHovered] = useState<number>(0);
@@ -116,6 +112,16 @@ export function RateDeliveryCard({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [submitted, setSubmitted] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const quickTags = useMemo(
+    () => [
+      t('courRate.tagFastDelivery'),
+      t('courRate.tagOfficialPricing'),
+      t('courRate.tagKindService'),
+      t('courRate.tagCarefulHandling'),
+    ],
+    [t]
+  );
 
   useEffect(() => {
     if (!orderId) return;
@@ -134,7 +140,7 @@ export function RateDeliveryCard({
 
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
     );
   };
 
@@ -160,7 +166,7 @@ export function RateDeliveryCard({
       if (error.code === '23505') {
         setSubmitted(true);
       } else {
-        setErrorMsg('تعذر إرسال التقييم حالياً، يرجى المحاولة مرة أخرى.');
+        setErrorMsg(t('courRate.errSubmitFailed'));
       }
       return;
     }
@@ -172,21 +178,24 @@ export function RateDeliveryCard({
   if (submitted) {
     return (
       <div
-        dir="rtl"
+        dir={dir}
         className="rounded-2xl bg-emerald-500/10 border border-emerald-400/35 p-4 flex items-center justify-between gap-3"
       >
         <div className="flex items-center gap-2.5">
           <CheckCircle2 className="w-5 h-5 text-emerald-300 shrink-0" />
           <div>
             <p className="text-xs font-black text-emerald-200">
-              تم تسجيل تقييمك للمندوب {courierName} بنجاح
+              {t('courRate.submittedTitle', { name: courierName })}
             </p>
             <p className="text-[11px] text-slate-300/80 mt-0.5">
-              شكراً لمساهمتك في دعم المندوبين الملتزمين بالأمانة.
+              {t('courRate.submittedSubtitle')}
             </p>
           </div>
         </div>
-        <div className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-black">
+        <div
+          dir="ltr"
+          className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-black"
+        >
           <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
           <span>{rating} / 5</span>
         </div>
@@ -195,18 +204,21 @@ export function RateDeliveryCard({
   }
 
   const activeStars = hovered || rating;
+  const [subtitleBefore, subtitleAfter] = t('courRate.rateSubtitle').split('{name}');
 
   return (
     <form
-      dir="rtl"
+      dir={dir}
       onSubmit={handleSubmit}
       className="rounded-2xl bg-gradient-to-b from-[#091626] to-[#060d18] border border-cyan-400/25 p-5 space-y-4 shadow-xl"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-black text-white">قيّم تجربة التوصيل</h3>
+          <h3 className="text-sm font-black text-white">{t('courRate.rateTitle')}</h3>
           <p className="text-xs text-slate-400 mt-0.5">
-            كيف كانت خدمة المندوب <span className="text-cyan-300 font-bold">{courierName}</span>؟
+            {subtitleBefore}
+            <span className="text-cyan-300 font-bold">{courierName}</span>
+            {subtitleAfter}
           </p>
         </div>
 
@@ -220,7 +232,7 @@ export function RateDeliveryCard({
               onMouseLeave={() => setHovered(0)}
               onClick={() => setRating(star)}
               className="p-1 transition-transform hover:scale-110 cursor-pointer"
-              aria-label={`تقييم ${star} من 5`}
+              aria-label={t('courRate.starAriaLabel', { star })}
             >
               <Star
                 className={`w-6 h-6 transition-colors ${
@@ -236,7 +248,7 @@ export function RateDeliveryCard({
 
       {/* أوسمة سريعة */}
       <div className="flex flex-wrap gap-2">
-        {QUICK_TAGS.map((tag) => {
+        {quickTags.map((tag) => {
           const active = selectedTags.includes(tag);
           return (
             <button
@@ -259,7 +271,7 @@ export function RateDeliveryCard({
         rows={2}
         value={comment}
         onChange={(e) => setComment(e.target.value)}
-        placeholder="ملاحظة إضافية (اختياري)..."
+        placeholder={t('courRate.commentPlaceholder')}
         className="w-full rounded-xl bg-[#050b14] border border-white/10 focus:border-cyan-400/50 px-3.5 py-2 text-xs text-white placeholder:text-slate-500 outline-none resize-none"
       />
 
@@ -271,7 +283,7 @@ export function RateDeliveryCard({
         className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-l from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-slate-950 text-xs font-black transition cursor-pointer disabled:opacity-60"
       >
         <Send className="w-3.5 h-3.5" />
-        <span>{submitting ? 'جارٍ إرسال التقييم...' : 'إرسال التقييم'}</span>
+        <span>{submitting ? t('courRate.submittingBtn') : t('courRate.submitBtn')}</span>
       </button>
     </form>
   );

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Lock, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
+import { useLanguage } from '@/context/LanguageContext';
 
 type PointerOffset = {
   x: number;
@@ -82,6 +83,7 @@ function Transparent3DRender({
   imgClassName?: string;
   floatClassName?: string;
 }) {
+  const { t } = useLanguage();
   const extensions = ['.jpg', '.png', '.webp'];
   const [extIndex, setExtIndex] = useState<number>(0);
   const activeSrc = `${basePath}${extensions[extIndex]}`;
@@ -262,7 +264,7 @@ function Transparent3DRender({
     return (
       <div className={`${className} flex items-center justify-center`}>
         <div className="px-3.5 py-2 rounded-xl bg-cyan-500/10 border border-dashed border-cyan-400/35 text-[11px] font-bold text-cyan-300/80 text-center">
-          أضف {basePath}.jpg في مجلد public
+          {t('about.missingAssetHint', { path: basePath })}
         </div>
       </div>
     );
@@ -286,27 +288,24 @@ function Transparent3DRender({
 const TRUST_PILLARS = [
   {
     id: 'encrypted-chat',
-    title: 'محادثة خاصة ومشفرة للوصفات',
-    description:
-      'تُفتح غرفة تواصل مباشرة ومحصورة بين المريض والمندوب فور قبول الطلب لإرسال كود الوصفة الإلكترونية (Reçete Kodu) أو صورة الفاتورة بخصوصية تامة.',
+    titleKey: 'about.pillar1Title',
+    descKey: 'about.pillar1Desc',
     basePath: '/about-pillar-chat-3d',
     glowColor: 'bg-cyan-400/15',
     borderHover: 'hover:border-cyan-400/50',
   },
   {
     id: 'completely-free',
-    title: 'مجانية بالكامل للمرضى',
-    description:
-      'لا يفرض الموقع أي رسوم اشتراك أو عمولات على المرضى؛ يدفع طالب الدواء قيمة الدواء حسب فاتورة الصيدلية الرسمية وأجرة التوصيل المتفق عليها مع المندوب فقط.',
+    titleKey: 'about.pillar2Title',
+    descKey: 'about.pillar2Desc',
     basePath: '/about-pillar-free-3d',
     glowColor: 'bg-teal-400/15',
     borderHover: 'hover:border-teal-400/50',
   },
   {
     id: 'on-duty-pharmacies',
-    title: 'تغطية الصيدليات المناوبة',
-    description:
-      'وصول فوري ومحدّث لقائمة الصيدليات المناوبة (Nöbetçi Eczane) في ولايتك ومنطقتك، مع ربط مباشر بالمناديب المتاحين في نفس النطاق الجغرافي.',
+    titleKey: 'about.pillar3Title',
+    descKey: 'about.pillar3Desc',
     basePath: '/about-pillar-pharmacy-3d',
     glowColor: 'bg-emerald-400/15',
     borderHover: 'hover:border-emerald-400/50',
@@ -315,31 +314,31 @@ const TRUST_PILLARS = [
 
 const GOVERNANCE_ROWS = [
   {
-    standard: 'اعتماد مندوبي التوصيل',
-    mechanism: 'مراجعة يدوية للهوية ورخصة القيادة قبل التفعيل',
-    patientImpact: 'ضمان الموثوقية الكاملة عند استلام الأدوية والوصفات',
-    guaranteeBadge: 'تحقق بشري 100%',
+    standardKey: 'about.gov1Standard',
+    mechanismKey: 'about.gov1Mechanism',
+    impactKey: 'about.gov1Impact',
+    badgeKey: 'about.gov1Badge',
     badgeIcon: UserCheck,
   },
   {
-    standard: 'خصوصية الوصفة والعنوان',
-    mechanism: 'تشفير البيانات وحجب العنوان عن غير المكلف بالطلب',
-    patientImpact: 'حماية تامة لبيانات المريض الطبية والشخصية',
-    guaranteeBadge: 'تشفير معزول',
+    standardKey: 'about.gov2Standard',
+    mechanismKey: 'about.gov2Mechanism',
+    impactKey: 'about.gov2Impact',
+    badgeKey: 'about.gov2Badge',
     badgeIcon: Lock,
   },
   {
-    standard: 'الشفافية المالية والفوترة',
-    mechanism: 'مطابقة قيمة الدواء مع إيصال الصيدلية الرسمي دون عمولات',
-    patientImpact: 'خدمة مجانية للمريض وحماية من أي استغلال سعري',
-    guaranteeBadge: 'صفر عمولات 0%',
+    standardKey: 'about.gov3Standard',
+    mechanismKey: 'about.gov3Mechanism',
+    impactKey: 'about.gov3Impact',
+    badgeKey: 'about.gov3Badge',
     badgeIcon: CheckCircle2,
   },
   {
-    standard: 'مزامنة الصيدليات المناوبة',
-    mechanism: 'تحديث دوري لقوائم Nöbetçi Eczane في 81 ولاية تركية',
-    patientImpact: 'وصول سريع لأقرب صيدلية مفتوحة ليلاً وفي العطل',
-    guaranteeBadge: 'تحديث حي 24/7',
+    standardKey: 'about.gov4Standard',
+    mechanismKey: 'about.gov4Mechanism',
+    impactKey: 'about.gov4Impact',
+    badgeKey: 'about.gov4Badge',
     badgeIcon: ShieldCheck,
   },
 ];
@@ -351,7 +350,9 @@ function PillarCard({
   pillar: (typeof TRUST_PILLARS)[number];
   index: number;
 }) {
+  const { t } = useLanguage();
   const cardParallax = useCardParallax();
+  const title = t(pillar.titleKey);
 
   return (
     <article
@@ -374,7 +375,7 @@ function PillarCard({
       >
         <Transparent3DRender
           basePath={pillar.basePath}
-          alt={pillar.title}
+          alt={title}
           className="w-full h-full max-w-[235px]"
           imgClassName="w-full h-full object-contain group-hover:scale-[1.03]"
           floatClassName={index % 2 === 0 ? 'sp-about-float-slow' : 'sp-about-float-alt'}
@@ -384,10 +385,10 @@ function PillarCard({
       {/* العنوان والوصف المتمركز */}
       <div className="relative z-10 space-y-2.5 pt-3 max-w-sm">
         <h2 className="text-lg sm:text-[19px] font-black text-white group-hover:text-cyan-200 transition-colors">
-          {pillar.title}
+          {title}
         </h2>
         <p className="text-xs sm:text-[13px] text-slate-300/80 leading-relaxed">
-          {pillar.description}
+          {t(pillar.descKey)}
         </p>
       </div>
     </article>
@@ -395,8 +396,10 @@ function PillarCard({
 }
 
 export default function AboutUsPage() {
+  const { dir, t } = useLanguage();
+
   return (
-    <div dir="rtl" className="space-y-10 pb-16">
+    <div dir={dir} className="space-y-10 pb-16">
       {/* حركات طفو هادئة ومستقرة للمجسمات ثلاثية الأبعاد */}
       <style>{`
         @keyframes spAboutFloatSlow {
@@ -435,18 +438,18 @@ export default function AboutUsPage() {
       {/* =====================================================================
           1. ترويسة الصفحة: لماذا صيدليتي الذكية؟ / ركائز الثقة والاحترافية
          ===================================================================== */}
-      <section className="space-y-2 pt-2 px-1 text-right">
+      <section className="space-y-2 pt-2 px-1 text-start">
         <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-black text-cyan-300">
           <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-          <span>لماذا صيدليتي الذكية؟</span>
+          <span>{t('about.badge')}</span>
         </div>
 
         <h1 className="text-2xl sm:text-3xl lg:text-[36px] font-black text-white tracking-tight leading-tight">
-          ركائز الثقة والاحترافية في كل طلب
+          {t('about.title')}
         </h1>
 
         <p className="text-xs sm:text-sm text-slate-400 max-w-2xl">
-          صممت المنصة لتلبية الحالات الدوائية الطارئة بأعلى درجات الموثوقية
+          {t('about.subtitle')}
         </p>
       </section>
 
@@ -463,31 +466,31 @@ export default function AboutUsPage() {
           3. جدول معايير الحوكمة والضمانات التشغيلية
          ===================================================================== */}
       <section className="rounded-[26px] bg-gradient-to-b from-[#091524]/95 to-[#060d18]/98 border border-white/10 p-6 sm:p-8 shadow-[0_24px_65px_rgba(0,0,0,0.75)] space-y-6">
-        {/* رأس البطاقة: العنوان يميناً + شارة ميثاق المنصة المعتمد يساراً */}
+        {/* رأس البطاقة: العنوان في البداية + شارة ميثاق المنصة المعتمد في النهاية */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
-          <div className="space-y-1 text-right">
+          <div className="space-y-1 text-start">
             <h2 className="text-lg sm:text-xl lg:text-[23px] font-black text-white">
-              جدول معايير الحوكمة والضمانات التشغيلية
+              {t('about.govTitle')}
             </h2>
             <p className="text-xs sm:text-sm text-slate-400">
-              الضوابط المعتمدة لحماية المريض وضمان موثوقية التوصيل الدوائي
+              {t('about.govSubtitle')}
             </p>
           </div>
 
           <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-500/10 border border-amber-400/45 text-amber-300 text-xs font-black shadow-[0_0_24px_rgba(251,191,36,0.14)]">
-            <span>ميثاق المنصة المعتمد</span>
+            <span>{t('about.charterBadge')}</span>
           </span>
         </div>
 
         {/* الجدول التفصيلي */}
         <div className="overflow-x-auto">
-          <table className="w-full text-right border-collapse min-w-[680px]">
+          <table className="w-full text-start border-collapse min-w-[680px]">
             <thead>
               <tr className="border-b border-white/[0.08] text-xs font-black text-slate-300">
-                <th className="py-3.5 px-4 text-right w-[23%]">المعيار التشغيلي</th>
-                <th className="py-3.5 px-4 text-center w-[28%]">الآلية المطبقة</th>
-                <th className="py-3.5 px-4 text-center w-[31%]">الأثر المباشر للمريض</th>
-                <th className="py-3.5 px-4 text-left w-[18%]">مستوى الضمان</th>
+                <th className="py-3.5 px-4 text-start w-[23%]">{t('about.colStandard')}</th>
+                <th className="py-3.5 px-4 text-center w-[28%]">{t('about.colMechanism')}</th>
+                <th className="py-3.5 px-4 text-center w-[31%]">{t('about.colImpact')}</th>
+                <th className="py-3.5 px-4 text-end w-[18%]">{t('about.colGuarantee')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06] text-xs sm:text-[13px]">
@@ -495,25 +498,25 @@ export default function AboutUsPage() {
                 const BadgeIcon = row.badgeIcon;
                 return (
                   <tr
-                    key={row.standard}
+                    key={row.standardKey}
                     className="hover:bg-white/[0.02] transition-colors group"
                   >
-                    <td className="py-4 px-4 font-black text-white text-right">
-                      {row.standard}
+                    <td className="py-4 px-4 font-black text-white text-start">
+                      {t(row.standardKey)}
                     </td>
 
                     <td className="py-4 px-4 text-slate-300/85 text-center">
-                      {row.mechanism}
+                      {t(row.mechanismKey)}
                     </td>
 
                     <td className="py-4 px-4 text-slate-300/85 text-center">
-                      {row.patientImpact}
+                      {t(row.impactKey)}
                     </td>
 
-                    <td className="py-4 px-4 text-left">
+                    <td className="py-4 px-4 text-end">
                       <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-500/12 border border-emerald-400/40 text-emerald-300 text-[11px] font-black whitespace-nowrap shadow-[0_0_16px_rgba(16,185,129,0.12)]">
                         <BadgeIcon className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-                        <span>{row.guaranteeBadge}</span>
+                        <span>{t(row.badgeKey)}</span>
                       </span>
                     </td>
                   </tr>

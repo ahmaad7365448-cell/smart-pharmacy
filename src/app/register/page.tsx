@@ -23,10 +23,12 @@ import {
   AlertTriangle,
   Loader2,
   ArrowRight,
+  ArrowLeft,
   LogIn,
   ShieldCheck,
   RefreshCw,
 } from 'lucide-react';
+import { useLanguage } from '@/context/LanguageContext';
 
 const TURKEY_CITIES = [
   'Bursa',
@@ -75,7 +77,10 @@ function getSafeRedirectPath(raw: string | null): string | null {
   return trimmed;
 }
 
-function getPasswordStrength(pwd: string): { score: number; label: string; color: string } {
+function getPasswordStrength(
+  pwd: string,
+  t: (key: string) => string
+): { score: number; label: string; color: string } {
   if (!pwd) return { score: 0, label: '', color: 'bg-slate-800' };
   let score = 0;
   if (pwd.length >= 6) score += 1;
@@ -83,26 +88,29 @@ function getPasswordStrength(pwd: string): { score: number; label: string; color
   if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score += 1;
   if (/\d/.test(pwd) && /[^A-Za-z0-9]/.test(pwd)) score += 1;
 
-  if (score <= 1) return { score: 1, label: 'ضعيفة', color: 'bg-rose-500' };
-  if (score === 2) return { score: 2, label: 'متوسطة', color: 'bg-amber-400' };
-  if (score === 3) return { score: 3, label: 'جيدة', color: 'bg-cyan-400' };
-  return { score: 4, label: 'قوية جداً', color: 'bg-emerald-400' };
+  if (score <= 1) return { score: 1, label: t('register.pwdWeak'), color: 'bg-rose-500' };
+  if (score === 2) return { score: 2, label: t('register.pwdMedium'), color: 'bg-amber-400' };
+  if (score === 3) return { score: 3, label: t('register.pwdGood'), color: 'bg-cyan-400' };
+  return { score: 4, label: t('register.pwdStrong'), color: 'bg-emerald-400' };
 }
 
-function translateSignupError(message?: string): string {
-  if (!message) return 'تعذر إنشاء الحساب، يرجى التحقق من البيانات والمحاولة مرة أخرى.';
+function translateSignupError(
+  message: string | undefined,
+  t: (key: string) => string
+): string {
+  if (!message) return t('register.errSignupGeneric');
   const lower = message.toLowerCase();
   if (lower.includes('already registered') || lower.includes('already exists')) {
-    return 'هذا البريد الإلكتروني مسجّل مسبقاً في النظام. يرجى تسجيل الدخول بحسابك أو استخدام بريد إلكتروني جديد.';
+    return t('register.errAlreadyRegistered');
   }
   if (lower.includes('invalid email')) {
-    return 'صيغة البريد الإلكتروني غير صحيحة.';
+    return t('register.errInvalidEmail');
   }
   if (lower.includes('password') && lower.includes('6')) {
-    return 'يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.';
+    return t('register.errPasswordShort');
   }
   if (lower.includes('rate limit') || lower.includes('too many requests')) {
-    return 'تم إرسال محاولات كثيرة خلال وقت قصير، يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.';
+    return t('register.errRateLimit');
   }
   return message;
 }
@@ -111,6 +119,7 @@ function RegisterPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const supabase = useMemo(() => getSupabaseBrowser(), []);
+  const { dir, isRTL, t } = useLanguage();
 
   const safeRedirectTo = useMemo(
     () => getSafeRedirectPath(searchParams.get('redirectTo')),
@@ -133,7 +142,7 @@ function RegisterPageContent() {
         setAccountType(savedRole);
       }
     } catch {
-      // تجاهل
+      // ignore
     }
   }, [initialRoleFromUrl]);
 
@@ -159,7 +168,7 @@ function RegisterPageContent() {
   );
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const passwordStrength = useMemo(() => getPasswordStrength(password), [password]);
+  const passwordStrength = useMemo(() => getPasswordStrength(password, t), [password, t]);
   const districtSuggestions = useMemo(() => POPULAR_DISTRICTS[city] || [], [city]);
 
   function handleSwitchAccountType(nextType: 'patient' | 'courier') {
@@ -168,18 +177,18 @@ function RegisterPageContent() {
     try {
       window.localStorage.setItem('sp_entry_role', nextType);
     } catch {
-      // تجاهل
+      // ignore
     }
   }
 
   function handleKimlikSelect(file?: File) {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setFeedback({ type: 'error', text: 'يرجى اختيار ملف صورة صالح للهوية أو الكيملك.' });
+      setFeedback({ type: 'error', text: t('register.errInvalidImage') });
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
-      setFeedback({ type: 'error', text: 'حجم الصورة يتجاوز الحد الأقصى (10 ميجابايت).' });
+      setFeedback({ type: 'error', text: t('register.errImageSize') });
       return;
     }
     setFeedback(null);
@@ -221,7 +230,10 @@ function RegisterPageContent() {
     if (error) {
       setFeedback({
         type: 'error',
-        text: `تعذر المتابعة عبر ${provider === 'google' ? 'Google' : 'Facebook'}: ${error.message}`,
+        text: t('register.errOAuthPrefix', {
+          provider: provider === 'google' ? 'Google' : 'Facebook',
+          message: error.message,
+        }),
       });
       setOauthLoading(null);
     }
@@ -232,12 +244,12 @@ function RegisterPageContent() {
     setFeedback(null);
 
     if (!fullName.trim() || !phone.trim() || !district.trim() || !email.trim() || !password) {
-      setFeedback({ type: 'error', text: 'يرجى تعبئة جميع الحقول المطلوبة.' });
+      setFeedback({ type: 'error', text: t('register.errRequiredFields') });
       return;
     }
 
     if (password.length < 6) {
-      setFeedback({ type: 'error', text: 'يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.' });
+      setFeedback({ type: 'error', text: t('register.errPasswordShort') });
       return;
     }
 
@@ -246,21 +258,21 @@ function RegisterPageContent() {
       if (!/^\d{11}$/.test(cleanKimlik)) {
         setFeedback({
           type: 'error',
-          text: 'رقم الكيملك يجب أن يتكون من 11 رقماً صحيحاً (مثال: 99XXXXXXXXX).',
+          text: t('register.errKimlikInvalid'),
         });
         return;
       }
       if (!address.trim()) {
         setFeedback({
           type: 'error',
-          text: 'يرجى كتابة عنوان السكن التفصيلي لإرسال طلب الانضمام كمندوب.',
+          text: t('register.errAddressRequired'),
         });
         return;
       }
       if (!kimlikFile) {
         setFeedback({
           type: 'error',
-          text: 'يرجى رفع صورة الهوية / الكيملك ليتمكن فريق الإدارة من مراجعة وقبول طلبك.',
+          text: t('register.errKimlikFileRequired'),
         });
         return;
       }
@@ -293,7 +305,7 @@ function RegisterPageContent() {
       if (error || !data.user) {
         setFeedback({
           type: 'error',
-          text: translateSignupError(error?.message),
+          text: translateSignupError(error?.message, t),
         });
         return;
       }
@@ -309,7 +321,7 @@ function RegisterPageContent() {
           .upload(storagePath, kimlikFile, { upsert: true });
 
         if (uploadRes.error) {
-          throw new Error(`فشل رفع صورة الهوية / الكيملك: ${uploadRes.error.message}`);
+          throw new Error(t('register.errUploadFailed', { message: uploadRes.error.message }));
         }
         uploadedKimlikPath = storagePath;
       }
@@ -332,8 +344,8 @@ function RegisterPageContent() {
           type: 'success',
           text:
             accountType === 'courier'
-              ? 'تم إرسال طلب انضمامك كمندوب توصيل بنجاح! يرجى تأكيد بريدك الإلكتروني وانتظار مراجعة الإدارة لوثائقك.'
-              : 'تم إنشاء حسابك بنجاح! يرجى تفعيل بريدك الإلكتروني ثم تسجيل الدخول.',
+              ? t('register.okCourierConfirm')
+              : t('register.okPatientConfirm'),
         });
         return;
       }
@@ -345,7 +357,7 @@ function RegisterPageContent() {
       }
       router.refresh();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'حدث خطأ أثناء حفظ بيانات الملف الشخصي.';
+      const msg = err instanceof Error ? err.message : t('register.errSaveProfile');
       setFeedback({
         type: 'error',
         text: msg,
@@ -358,10 +370,11 @@ function RegisterPageContent() {
   const loginHref = `/login?role=${accountType}${
     safeRedirectTo ? `&redirectTo=${encodeURIComponent(safeRedirectTo)}` : ''
   }`;
+  const BackArrow = isRTL ? ArrowRight : ArrowLeft;
 
   return (
     <div
-      dir="rtl"
+      dir={dir}
       className="relative min-h-screen bg-[#04070d] text-white py-10 pb-28 px-4 overflow-x-hidden"
     >
       {/* خلفية هندسية وإضاءات محيطية */}
@@ -384,8 +397,8 @@ function RegisterPageContent() {
             href="/"
             className="inline-flex items-center gap-2 text-xs font-bold text-slate-300 hover:text-cyan-300 transition"
           >
-            <ArrowRight className="w-4 h-4" />
-            <span>الرئيسية</span>
+            <BackArrow className="w-4 h-4" />
+            <span>{t('common.backHome')}</span>
           </Link>
 
           <Link
@@ -393,19 +406,21 @@ function RegisterPageContent() {
             className="inline-flex items-center gap-1.5 text-xs font-extrabold text-cyan-400 hover:text-cyan-300 transition"
           >
             <LogIn className="w-3.5 h-3.5" />
-            <span>لديك حساب؟ تسجيل الدخول</span>
+            <span>{t('register.haveAccountLogin')}</span>
           </Link>
         </div>
 
         <div className="bg-[#0a101d]/85 backdrop-blur-2xl border border-white/[0.08] rounded-[2rem] p-6 sm:p-8 shadow-2xl space-y-6">
           <div className="text-center space-y-2">
             <h1 className="text-2xl font-black text-white">
-              {accountType === 'courier' ? 'طلب انضمام مندوب توصيل' : 'إنشاء حساب طالب دواء'}
+              {accountType === 'courier'
+                ? t('register.titleCourier')
+                : t('register.titlePatient')}
             </h1>
             <p className="text-xs text-slate-400">
               {accountType === 'courier'
-                ? 'أدخل بياناتك وارفع صورة الهوية / الكيملك وعنوانك ليتم مراجعة طلبك من قبل الإدارة'
-                : 'أنشئ حسابك لطلب الأدوية ومتابعة أقرب الصيدليات المناوبة مباشرة'}
+                ? t('register.subtitleCourier')
+                : t('register.subtitlePatient')}
             </p>
           </div>
 
@@ -421,7 +436,7 @@ function RegisterPageContent() {
               }`}
             >
               <HeartPulse className="w-4 h-4" />
-              <span>طالب دواء (مريض)</span>
+              <span>{t('register.rolePatient')}</span>
             </button>
 
             <button
@@ -434,7 +449,7 @@ function RegisterPageContent() {
               }`}
             >
               <Truck className="w-4 h-4" />
-              <span>مندوب توصيل</span>
+              <span>{t('register.roleCourier')}</span>
             </button>
           </div>
 
@@ -492,7 +507,7 @@ function RegisterPageContent() {
 
               <div className="relative flex items-center py-1">
                 <div className="flex-grow border-t border-white/10" />
-                <span className="mx-3 text-[11px] text-slate-400">أو عبر البريد الإلكتروني</span>
+                <span className="mx-3 text-[11px] text-slate-400">{t('register.orEmail')}</span>
                 <div className="flex-grow border-t border-white/10" />
               </div>
             </div>
@@ -518,24 +533,38 @@ function RegisterPageContent() {
           <form onSubmit={handleRegister} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-200">الاسم الكامل *</label>
+                <label className="block text-xs font-bold text-slate-200">
+                  {t('register.fullNameLabel')}
+                </label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-cyan-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                  <User
+                    className={`w-4 h-4 text-cyan-400 absolute ${
+                      isRTL ? 'right-3.5' : 'left-3.5'
+                    } top-1/2 -translate-y-1/2`}
+                  />
                   <input
                     type="text"
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="الاسم والكنية"
-                    className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 rounded-2xl py-3 pr-10 pl-3.5 text-sm text-white outline-none transition"
+                    placeholder={t('register.fullNamePlaceholder')}
+                    className={`w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 rounded-2xl py-3 ${
+                      isRTL ? 'pr-10 pl-3.5' : 'pl-10 pr-3.5'
+                    } text-sm text-white outline-none transition`}
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-200">رقم الهاتف *</label>
+                <label className="block text-xs font-bold text-slate-200">
+                  {t('register.phoneLabel')}
+                </label>
                 <div className="relative">
-                  <Phone className="w-4 h-4 text-emerald-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                  <Phone
+                    className={`w-4 h-4 text-emerald-400 absolute ${
+                      isRTL ? 'right-3.5' : 'left-3.5'
+                    } top-1/2 -translate-y-1/2`}
+                  />
                   <input
                     type="tel"
                     dir="ltr"
@@ -543,7 +572,9 @@ function RegisterPageContent() {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="05XX XXX XX XX"
-                    className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 rounded-2xl py-3 pr-10 pl-3.5 text-sm text-white text-left outline-none transition"
+                    className={`w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 rounded-2xl py-3 ${
+                      isRTL ? 'pr-10 pl-3.5' : 'pl-10 pr-3.5'
+                    } text-sm text-white text-left outline-none transition`}
                   />
                 </div>
               </div>
@@ -551,16 +582,24 @@ function RegisterPageContent() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-200">الولاية *</label>
+                <label className="block text-xs font-bold text-slate-200">
+                  {t('register.provinceLabel')}
+                </label>
                 <div className="relative">
-                  <MapPin className="w-4 h-4 text-cyan-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <MapPin
+                    className={`w-4 h-4 text-cyan-400 absolute ${
+                      isRTL ? 'right-3.5' : 'left-3.5'
+                    } top-1/2 -translate-y-1/2 pointer-events-none`}
+                  />
                   <select
                     value={city}
                     onChange={(e) => {
                       setCity(e.target.value);
                       setDistrict('');
                     }}
-                    className="w-full appearance-none bg-[#060a14] border border-slate-800 focus:border-cyan-400 rounded-2xl py-3 pr-10 pl-9 text-sm text-white outline-none transition cursor-pointer"
+                    className={`w-full appearance-none bg-[#060a14] border border-slate-800 focus:border-cyan-400 rounded-2xl py-3 ${
+                      isRTL ? 'pr-10 pl-9' : 'pl-10 pr-9'
+                    } text-sm text-white outline-none transition cursor-pointer`}
                   >
                     {TURKEY_CITIES.map((c) => (
                       <option key={c} value={c} className="bg-slate-900">
@@ -568,19 +607,25 @@ function RegisterPageContent() {
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-400 absolute ${
+                      isRTL ? 'left-3.5' : 'right-3.5'
+                    } top-1/2 -translate-y-1/2 pointer-events-none`}
+                  />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-200">المنطقة *</label>
+                <label className="block text-xs font-bold text-slate-200">
+                  {t('register.districtLabel')}
+                </label>
                 <input
                   type="text"
                   list="district-suggestions"
                   required
                   value={district}
                   onChange={(e) => setDistrict(e.target.value)}
-                  placeholder="مثال: Osmangazi"
+                  placeholder={t('register.districtPlaceholder')}
                   className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 rounded-2xl py-3 px-4 text-sm text-white outline-none transition"
                 />
                 {districtSuggestions.length > 0 && (
@@ -598,16 +643,20 @@ function RegisterPageContent() {
               <div className="p-4 rounded-2xl bg-teal-500/5 border border-teal-500/25 space-y-4">
                 <div className="flex items-center gap-2 text-[11px] font-extrabold text-teal-300">
                   <ShieldCheck className="w-4 h-4" />
-                  <span>بيانات التوثيق الأمني واعتماد المندوب</span>
+                  <span>{t('register.courierSectionTitle')}</span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="block text-xs font-bold text-slate-200">
-                      رقم الكيملك / الهوية (11 رقماً) *
+                      {t('register.kimlikLabel')}
                     </label>
                     <div className="relative">
-                      <IdCard className="w-4 h-4 text-amber-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                      <IdCard
+                        className={`w-4 h-4 text-amber-400 absolute ${
+                          isRTL ? 'right-3.5' : 'left-3.5'
+                        } top-1/2 -translate-y-1/2`}
+                      />
                       <input
                         type="text"
                         inputMode="numeric"
@@ -617,18 +666,26 @@ function RegisterPageContent() {
                         value={kimlikNumber}
                         onChange={(e) => setKimlikNumber(e.target.value.replace(/\D/g, ''))}
                         placeholder="99XXXXXXXXX"
-                        className="w-full bg-[#060a14] border border-slate-800 focus:border-teal-400 rounded-2xl py-3 pr-10 pl-3.5 text-sm font-mono text-white text-left outline-none transition"
+                        className={`w-full bg-[#060a14] border border-slate-800 focus:border-teal-400 rounded-2xl py-3 ${
+                          isRTL ? 'pr-10 pl-3.5' : 'pl-10 pr-3.5'
+                        } text-sm font-mono text-white text-left outline-none transition`}
                       />
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-bold text-slate-200">وسيلة التوصيل *</label>
+                    <label className="block text-xs font-bold text-slate-200">
+                      {t('register.vehicleLabel')}
+                    </label>
                     <div className="grid grid-cols-3 gap-1.5">
                       {[
-                        { id: 'motorcycle', label: 'دراجة', icon: Bike },
-                        { id: 'car', label: 'سيارة', icon: Car },
-                        { id: 'bicycle', label: 'هوائية', icon: Bike },
+                        {
+                          id: 'motorcycle',
+                          label: t('register.vehicleMotorcycle'),
+                          icon: Bike,
+                        },
+                        { id: 'car', label: t('register.vehicleCar'), icon: Car },
+                        { id: 'bicycle', label: t('register.vehicleBicycle'), icon: Bike },
                       ].map((v) => {
                         const Icon = v.icon;
                         return (
@@ -653,24 +710,30 @@ function RegisterPageContent() {
 
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-200">
-                    العنوان التفصيلي (الحي، الشارع، رقم البناء) *
+                    {t('register.addressLabel')}
                   </label>
                   <div className="relative">
-                    <MapPin className="w-4 h-4 text-teal-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                    <MapPin
+                      className={`w-4 h-4 text-teal-400 absolute ${
+                        isRTL ? 'right-3.5' : 'left-3.5'
+                      } top-1/2 -translate-y-1/2`}
+                    />
                     <input
                       type="text"
                       required
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
-                      placeholder="مثال: حي Altıparmak، شارع Atatürk، بناء رقم 14"
-                      className="w-full bg-[#060a14] border border-slate-800 focus:border-teal-400 rounded-2xl py-3 pr-10 pl-3.5 text-sm text-white outline-none transition"
+                      placeholder={t('register.addressPlaceholder')}
+                      className={`w-full bg-[#060a14] border border-slate-800 focus:border-teal-400 rounded-2xl py-3 ${
+                        isRTL ? 'pr-10 pl-3.5' : 'pl-10 pr-3.5'
+                      } text-sm text-white outline-none transition`}
                     />
                   </div>
                 </div>
 
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-slate-200">
-                    صورة الهوية / الكيملك (للتحقق الأمني) *
+                    {t('register.kimlikDocLabel')}
                   </label>
                   <input
                     ref={fileInputRef}
@@ -685,7 +748,7 @@ function RegisterPageContent() {
                       <div className="flex items-center gap-3 min-w-0">
                         <img
                           src={kimlikPreview}
-                          alt="معاينة الهوية / الكيملك"
+                          alt={t('register.kimlikPreviewAlt')}
                           className="w-12 h-12 rounded-xl object-cover border border-white/10 shrink-0"
                         />
                         <div className="min-w-0">
@@ -693,7 +756,8 @@ function RegisterPageContent() {
                             {kimlikFile.name}
                           </p>
                           <p className="text-[11px] text-slate-400 font-mono">
-                            {(kimlikFile.size / (1024 * 1024)).toFixed(2)} MB • جاهز للرفع
+                            {(kimlikFile.size / (1024 * 1024)).toFixed(2)} MB •{' '}
+                            {t('register.readyToUpload')}
                           </p>
                         </div>
                       </div>
@@ -704,7 +768,7 @@ function RegisterPageContent() {
                         className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-cyan-300 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
-                        <span>تغيير</span>
+                        <span>{t('register.changeFile')}</span>
                       </button>
                     </div>
                   ) : (
@@ -714,7 +778,7 @@ function RegisterPageContent() {
                       className="w-full py-4 px-4 rounded-2xl border-2 border-dashed border-teal-500/40 hover:border-teal-400 bg-[#060a14] text-xs font-bold text-slate-300 flex items-center justify-center gap-2.5 transition cursor-pointer"
                     >
                       <UploadCloud className="w-4 h-4 text-teal-400" />
-                      <span>اضغط لرفع صورة الهوية / الكيملك الواضحة</span>
+                      <span>{t('register.uploadKimlikPrompt')}</span>
                     </button>
                   )}
                 </div>
@@ -724,10 +788,14 @@ function RegisterPageContent() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-slate-200">
-                  البريد الإلكتروني *
+                  {t('register.emailLabel')}
                 </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-cyan-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                  <Mail
+                    className={`w-4 h-4 text-cyan-400 absolute ${
+                      isRTL ? 'right-3.5' : 'left-3.5'
+                    } top-1/2 -translate-y-1/2`}
+                  />
                   <input
                     type="email"
                     dir="ltr"
@@ -735,28 +803,38 @@ function RegisterPageContent() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@example.com"
-                    className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 rounded-2xl py-3 pr-10 pl-3.5 text-sm text-white text-left outline-none transition"
+                    className={`w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 rounded-2xl py-3 ${
+                      isRTL ? 'pr-10 pl-3.5' : 'pl-10 pr-3.5'
+                    } text-sm text-white text-left outline-none transition`}
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-200">كلمة المرور *</label>
+                <label className="block text-xs font-bold text-slate-200">
+                  {t('register.passwordLabel')}
+                </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-cyan-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                  <Lock
+                    className={`w-4 h-4 text-cyan-400 absolute ${
+                      isRTL ? 'right-3.5' : 'left-3.5'
+                    } top-1/2 -translate-y-1/2`}
+                  />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     dir="ltr"
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="6 أحرف على الأقل"
+                    placeholder={t('register.passwordPlaceholder')}
                     className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 rounded-2xl py-3 pr-10 pl-10 text-sm text-white text-left outline-none transition"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                    className={`absolute ${
+                      isRTL ? 'left-3' : 'right-3'
+                    } top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer`}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -777,7 +855,8 @@ function RegisterPageContent() {
                       ))}
                     </div>
                     <p className="text-[10px] font-bold text-slate-400">
-                      قوة كلمة المرور: <span className="text-slate-200">{passwordStrength.label}</span>
+                      {t('register.pwdStrengthLabel')}{' '}
+                      <span className="text-slate-200">{passwordStrength.label}</span>
                     </p>
                   </div>
                 )}
@@ -794,15 +873,15 @@ function RegisterPageContent() {
                   <Loader2 className="w-4 h-4 animate-spin" />
                   <span>
                     {accountType === 'courier'
-                      ? 'جاري رفع الوثائق وإرسال الطلب...'
-                      : 'جاري إنشاء الحساب...'}
+                      ? t('register.submittingCourier')
+                      : t('register.submittingPatient')}
                   </span>
                 </>
               ) : (
                 <span>
                   {accountType === 'courier'
-                    ? 'إرسال طلب الانضمام كمندوب'
-                    : 'إنشاء حساب المريض الآن'}
+                    ? t('register.submitCourier')
+                    : t('register.submitPatient')}
                 </span>
               )}
             </button>
@@ -813,19 +892,22 @@ function RegisterPageContent() {
   );
 }
 
+function RegisterPageFallback() {
+  const { dir, t } = useLanguage();
+  return (
+    <div
+      dir={dir}
+      className="min-h-screen bg-[#04070d] flex flex-col items-center justify-center gap-3"
+    >
+      <Loader2 className="w-7 h-7 text-cyan-400 animate-spin" />
+      <span className="text-xs font-bold text-slate-400">{t('register.preparing')}</span>
+    </div>
+  );
+}
+
 export default function RegisterPage() {
   return (
-    <Suspense
-      fallback={
-        <div
-          dir="rtl"
-          className="min-h-screen bg-[#04070d] flex flex-col items-center justify-center gap-3"
-        >
-          <Loader2 className="w-7 h-7 text-cyan-400 animate-spin" />
-          <span className="text-xs font-bold text-slate-400">جاري تجهيز صفحة إنشاء الحساب...</span>
-        </div>
-      }
-    >
+    <Suspense fallback={<RegisterPageFallback />}>
       <RegisterPageContent />
     </Suspense>
   );

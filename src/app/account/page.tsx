@@ -36,6 +36,7 @@ import {
   Ban,
 } from 'lucide-react';
 import ChangePasswordModal from '@/components/ChangePasswordModal';
+import { useLanguage } from '@/context/LanguageContext';
 
 const SHOPIER_PAYMENT_URL =
   process.env.NEXT_PUBLIC_SHOPIER_PRODUCT_URL || 'https://www.shopier.com/sanad2026/53504496';
@@ -241,7 +242,7 @@ async function compressAvatarImage(file: Blob, maxDimension = 400): Promise<Blob
       const ctx = canvas.getContext('2d');
 
       if (!ctx) {
-        reject(new Error('تعذر تهيئة أداة معالجة الصورة'));
+        reject(new Error('ERR_CANVAS'));
         return;
       }
 
@@ -249,7 +250,7 @@ async function compressAvatarImage(file: Blob, maxDimension = 400): Promise<Blob
       canvas.toBlob(
         (blob) => {
           if (blob) resolve(blob);
-          else reject(new Error('فشل ضغط الصورة'));
+          else reject(new Error('ERR_COMPRESS'));
         },
         'image/jpeg',
         0.85
@@ -258,7 +259,7 @@ async function compressAvatarImage(file: Blob, maxDimension = 400): Promise<Blob
 
     img.onerror = () => {
       URL.revokeObjectURL(imageUrl);
-      reject(new Error('الملف المحدد ليس صورة صالحة'));
+      reject(new Error('ERR_INVALID_IMAGE'));
     };
 
     img.src = imageUrl;
@@ -267,6 +268,7 @@ async function compressAvatarImage(file: Blob, maxDimension = 400): Promise<Blob
 
 export default function AccountPage() {
   const supabase = useMemo(() => getBrowserSupabase(), []);
+  const { t, dir, isRTL } = useLanguage();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -358,7 +360,6 @@ export default function AccountPage() {
     return () => stopCameraStream();
   }, [stopCameraStream]);
 
-  // منح 7 أيام مجانية تلقائياً فقط بعد اعتماد المندوب من الإدارة
   const grantInitialSevenDayTrial = useCallback(
     async (
       targetUserId: string,
@@ -472,7 +473,6 @@ export default function AccountPage() {
         let resolvedExpiry: string | null =
           profile.trial_ends_at || profile.subscription_expires_at || null;
 
-        // لا تُمنح الـ 7 أيام المجانية إلا بعد موافقة الإدارة على المندوب
         if (strictRole === 'courier' && normalizedApproval === 'approved') {
           if (!resolvedExpiry && rawSubStatus !== 'expired' && rawSubStatus !== 'active') {
             resolvedExpiry = await grantInitialSevenDayTrial(
@@ -526,7 +526,6 @@ export default function AccountPage() {
     loadAccountData();
   }, [loadAccountData]);
 
-  // مزامنة تاريخ انتهاء اشتراك المندوب المعتمد محلياً لإخفاء أو إظهار زر التنبيه في /hub فوراً
   useEffect(() => {
     if (!userId || role !== 'courier') return;
     const localKey = `sp_courier_sub_exp_${userId}`;
@@ -593,13 +592,19 @@ export default function AccountPage() {
       }
 
       setAvatarUrl(publicUrl);
-      setFeedback({ type: 'success', text: 'تم تحديث الصورة الشخصية بنجاح.' });
+      setFeedback({ type: 'success', text: t('acc.okAvatarUpdated') });
     } catch (err: unknown) {
       setAvatarUrl(previousAvatar);
-      const msg = err instanceof Error ? err.message : 'تأكد من إعداد وحدة التخزين.';
+      let msg = t('acc.errStorageSetup');
+      if (err instanceof Error) {
+        if (err.message === 'ERR_CANVAS') msg = t('acc.errCanvasInit');
+        else if (err.message === 'ERR_COMPRESS') msg = t('acc.errImageCompress');
+        else if (err.message === 'ERR_INVALID_IMAGE') msg = t('acc.errInvalidImageFile');
+        else msg = err.message;
+      }
       setFeedback({
         type: 'error',
-        text: `تعذر رفع الصورة: ${msg}`,
+        text: t('acc.errUploadAvatar', { msg }),
       });
     } finally {
       URL.revokeObjectURL(localPreview);
@@ -613,12 +618,12 @@ export default function AccountPage() {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      setFeedback({ type: 'error', text: 'يرجى اختيار ملف صورة صالح (JPG أو PNG أو WebP).' });
+      setFeedback({ type: 'error', text: t('acc.errInvalidImageType') });
       return;
     }
 
     if (file.size > 10 * 1024 * 1024) {
-      setFeedback({ type: 'error', text: 'حجم الصورة يتجاوز الحد المسموح (10 ميجابايت).' });
+      setFeedback({ type: 'error', text: t('acc.errImageTooLarge') });
       return;
     }
 
@@ -704,10 +709,10 @@ export default function AccountPage() {
       }
 
       setAvatarUrl('');
-      setFeedback({ type: 'success', text: 'تمت إزالة الصورة الشخصية.' });
+      setFeedback({ type: 'success', text: t('acc.okAvatarRemoved') });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'خطأ غير متوقع';
-      setFeedback({ type: 'error', text: `تعذر حذف الصورة: ${msg}` });
+      const msg = err instanceof Error ? err.message : t('acc.errUnexpected');
+      setFeedback({ type: 'error', text: t('acc.errRemoveAvatar', { msg }) });
     } finally {
       setUploadingAvatar(false);
     }
@@ -748,7 +753,7 @@ export default function AccountPage() {
     const diff = expiryDate.getTime() - Date.now();
     const formatted = Number.isNaN(expiryDate.getTime())
       ? null
-      : expiryDate.toLocaleDateString('ar-EG', {
+      : expiryDate.toLocaleDateString(t('acc.dateLocale'), {
           year: 'numeric',
           month: 'long',
           day: 'numeric',
@@ -777,7 +782,7 @@ export default function AccountPage() {
       isActivePaid: paid,
       formattedExpiryDate: formatted,
     };
-  }, [trialEndsAt, subscriptionStatus]);
+  }, [trialEndsAt, subscriptionStatus, t]);
 
   function copyText(text: string, field: 'email' | 'phone' | 'ref') {
     if (!text) return;
@@ -804,12 +809,12 @@ export default function AccountPage() {
       const { error } = await supabase.from('profiles').update(updateData).eq('id', userId);
 
       if (error) {
-        setFeedback({ type: 'error', text: `تعذر حفظ التغييرات: ${error.message}` });
+        setFeedback({ type: 'error', text: t('acc.errSaveChanges', { msg: error.message }) });
       } else {
-        setFeedback({ type: 'success', text: 'تم حفظ إعدادات ملفك الشخصي بنجاح.' });
+        setFeedback({ type: 'success', text: t('acc.okProfileSaved') });
       }
     } catch {
-      setFeedback({ type: 'error', text: 'حدث خطأ غير متوقع أثناء الحفظ، حاول مرة أخرى.' });
+      setFeedback({ type: 'error', text: t('acc.errUnexpectedSave') });
     } finally {
       setSaving(false);
     }
@@ -832,22 +837,19 @@ export default function AccountPage() {
       if (data?.activated) {
         setPaymentFeedback({
           type: 'success',
-          text: 'تم التحقق من الدفع وتفعيل اشتراكك الشهري لمدة 30 يوماً بنجاح!',
+          text: t('acc.okPaymentActivated'),
         });
         await loadAccountData();
       } else {
         setPaymentFeedback({
           type: 'warning',
-          text:
-            data?.message ||
-            data?.error ||
-            'لم يتم رصد عملية دفع جديدة بعد. أتمم الدفع عبر Shopier أولاً بنفس البريد أو الهاتف.',
+          text: data?.message || data?.error || t('acc.warnPaymentNotFound'),
         });
       }
     } catch {
       setPaymentFeedback({
         type: 'warning',
-        text: 'تعذر الاتصال بالخادم للتحقق من الدفع، يرجى المحاولة بعد لحظات.',
+        text: t('acc.errPaymentVerifyNetwork'),
       });
     } finally {
       setVerifyingPayment(false);
@@ -869,12 +871,12 @@ export default function AccountPage() {
   if (loading) {
     return (
       <div
-        dir="rtl"
+        dir={dir}
         className="min-h-[70vh] bg-[#04070d] flex flex-col items-center justify-center gap-3"
       >
         <div className="w-9 h-9 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin" />
         <p className="text-xs sm:text-sm text-slate-400 font-medium">
-          جاري تحميل بيانات الحساب...
+          {t('acc.loadingAccount')}
         </p>
       </div>
     );
@@ -882,7 +884,7 @@ export default function AccountPage() {
 
   return (
     <div
-      dir="rtl"
+      dir={dir}
       className="relative min-h-screen bg-[#04070d] text-white pt-6 sm:pt-10 pb-32 px-4 overflow-x-hidden"
     >
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
@@ -912,7 +914,7 @@ export default function AccountPage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-black text-white">
                 <Camera className="w-4 h-4 text-cyan-400" />
-                <span>التقاط صورة شخصية</span>
+                <span>{t('acc.cameraModalTitle')}</span>
               </div>
               <button
                 type="button"
@@ -946,7 +948,7 @@ export default function AccountPage() {
                 }}
                 className="flex-1 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition cursor-pointer"
               >
-                إلغاء
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -954,7 +956,7 @@ export default function AccountPage() {
                 className="flex-[2] py-3 px-5 rounded-2xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:opacity-95 text-slate-950 text-xs sm:text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/25 transition cursor-pointer"
               >
                 <Aperture className="w-4 h-4" />
-                <span>التقاط وحفظ الصورة</span>
+                <span>{t('acc.captureAndSave')}</span>
               </button>
             </div>
           </div>
@@ -984,8 +986,8 @@ export default function AccountPage() {
                   <LogOut className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-white">تأكيد تسجيل الخروج</h3>
-                  <p className="text-[11px] text-slate-400 mt-0.5">إنهاء الجلسة والعودة للبداية</p>
+                  <h3 className="text-base font-black text-white">{t('acc.logoutConfirmTitle')}</h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5">{t('acc.logoutConfirmSub')}</p>
                 </div>
               </div>
               <button
@@ -999,7 +1001,7 @@ export default function AccountPage() {
             </div>
 
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              هل أنت متأكد من رغبتك في تسجيل الخروج من حسابك الحالي والعودة إلى الصفحة الرئيسية؟
+              {t('acc.logoutConfirmDesc')}
             </p>
 
             <div className="flex items-center gap-3 pt-1">
@@ -1009,7 +1011,7 @@ export default function AccountPage() {
                 disabled={loggingOut}
                 className="flex-1 py-3 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-extrabold transition cursor-pointer disabled:opacity-50"
               >
-                إلغاء
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -1020,12 +1022,12 @@ export default function AccountPage() {
                 {loggingOut ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>جاري الخروج...</span>
+                    <span>{t('nav.signingOut')}</span>
                   </>
                 ) : (
                   <>
                     <LogOut className="w-4 h-4" />
-                    <span>نعم، تسجيل الخروج</span>
+                    <span>{t('acc.logoutConfirmYes')}</span>
                   </>
                 )}
               </button>
@@ -1042,14 +1044,14 @@ export default function AccountPage() {
                 type="button"
                 onClick={() => !uploadingAvatar && setAvatarMenuOpen((prev) => !prev)}
                 disabled={uploadingAvatar}
-                aria-label="خيارات الصورة الشخصية"
+                aria-label={t('acc.avatarOptionsAria')}
                 className="group relative w-20 h-20 sm:w-24 sm:h-24 rounded-full p-[2.5px] bg-gradient-to-br from-cyan-400 via-teal-400 to-slate-700 shadow-lg shadow-cyan-500/15 block cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-400"
               >
                 <div className="w-full h-full rounded-full bg-[#09111e] overflow-hidden flex items-center justify-center relative">
                   {avatarUrl ? (
                     <img
                       src={avatarUrl}
-                      alt={fullName || 'الصورة الشخصية'}
+                      alt={fullName || t('acc.avatarAlt')}
                       className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                   ) : (
@@ -1070,9 +1072,9 @@ export default function AccountPage() {
                 type="button"
                 onClick={handleInstantCameraClick}
                 disabled={uploadingAvatar}
-                title="التقاط صورة فورية بالكاميرا"
-                aria-label="التقاط صورة فورية بالكاميرا"
-                className="absolute bottom-0 left-0 z-10 w-8 h-8 rounded-full bg-cyan-400 hover:bg-cyan-300 active:scale-95 text-slate-950 border-2 border-[#0a101d] flex items-center justify-center shadow-lg transition cursor-pointer disabled:opacity-60"
+                title={t('acc.instantCameraTitle')}
+                aria-label={t('acc.instantCameraTitle')}
+                className={`absolute bottom-0 ${isRTL ? 'left-0' : 'right-0'} z-10 w-8 h-8 rounded-full bg-cyan-400 hover:bg-cyan-300 active:scale-95 text-slate-950 border-2 border-[#0a101d] flex items-center justify-center shadow-lg transition cursor-pointer disabled:opacity-60`}
               >
                 <Camera className="w-4 h-4" />
               </button>
@@ -1084,13 +1086,17 @@ export default function AccountPage() {
                     className="fixed inset-0 z-40 bg-black/60 sm:hidden"
                   />
 
-                  <div className="fixed inset-x-3 bottom-4 z-50 sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2.5 sm:w-56 rounded-3xl sm:rounded-2xl bg-[#0d1626] border border-cyan-500/30 shadow-2xl overflow-hidden">
+                  <div
+                    className={`fixed inset-x-3 bottom-4 z-50 sm:absolute sm:inset-auto ${isRTL ? 'sm:right-0' : 'sm:left-0'} sm:top-full sm:mt-2.5 sm:w-56 rounded-3xl sm:rounded-2xl bg-[#0d1626] border border-cyan-500/30 shadow-2xl overflow-hidden`}
+                  >
                     <div className="sm:hidden flex justify-center pt-2.5 pb-1">
                       <span className="w-10 h-1 rounded-full bg-slate-700" />
                     </div>
 
                     <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between">
-                      <span className="text-xs font-extrabold text-slate-300">الصورة الشخصية</span>
+                      <span className="text-xs font-extrabold text-slate-300">
+                        {t('acc.avatarMenuTitle')}
+                      </span>
                       <button
                         type="button"
                         onClick={() => setAvatarMenuOpen(false)}
@@ -1107,12 +1113,12 @@ export default function AccountPage() {
                           setAvatarMenuOpen(false);
                           galleryInputRef.current?.click();
                         }}
-                        className="w-full flex items-center gap-3 px-3.5 py-3 sm:py-2.5 rounded-xl text-right text-xs sm:text-sm font-bold text-slate-100 hover:bg-cyan-500/15 hover:text-cyan-300 transition cursor-pointer"
+                        className={`w-full flex items-center gap-3 px-3.5 py-3 sm:py-2.5 rounded-xl ${isRTL ? 'text-right' : 'text-left'} text-xs sm:text-sm font-bold text-slate-100 hover:bg-cyan-500/15 hover:text-cyan-300 transition cursor-pointer`}
                       >
                         <span className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 flex items-center justify-center shrink-0">
                           <ImagePlus className="w-4 h-4" />
                         </span>
-                        <span>{avatarUrl ? 'تغيير الصورة' : 'اختيار صورة'}</span>
+                        <span>{avatarUrl ? t('acc.changePhoto') : t('acc.choosePhoto')}</span>
                       </button>
 
                       {avatarUrl && (
@@ -1121,12 +1127,12 @@ export default function AccountPage() {
                           <button
                             type="button"
                             onClick={handleRemoveAvatar}
-                            className="w-full flex items-center gap-3 px-3.5 py-3 sm:py-2.5 rounded-xl text-right text-xs sm:text-sm font-bold text-rose-400 hover:bg-rose-500/15 transition cursor-pointer"
+                            className={`w-full flex items-center gap-3 px-3.5 py-3 sm:py-2.5 rounded-xl ${isRTL ? 'text-right' : 'text-left'} text-xs sm:text-sm font-bold text-rose-400 hover:bg-rose-500/15 transition cursor-pointer`}
                           >
                             <span className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
                               <Trash2 className="w-4 h-4" />
                             </span>
-                            <span>حذف الصورة</span>
+                            <span>{t('acc.removePhoto')}</span>
                           </button>
                         </>
                       )}
@@ -1139,53 +1145,56 @@ export default function AccountPage() {
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-black text-white">
-                  {fullName || 'إعدادات الملف الشخصي'}
+                  {fullName || t('acc.profileSettingsFallback')}
                 </h1>
 
                 {role === 'admin' && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-bold">
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>إدارة المنصة</span>
+                    <span>{t('acc.roleAdmin')}</span>
                   </span>
                 )}
 
                 {role === 'courier' && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-500/15 border border-teal-400/40 text-teal-300 text-[11px] font-bold">
                     <Truck className="w-3.5 h-3.5" />
-                    <span>مندوب توصيل</span>
+                    <span>{t('acc.roleCourier')}</span>
                   </span>
                 )}
 
                 {role === 'patient' && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 text-[11px] font-bold">
                     <HeartPulse className="w-3.5 h-3.5" />
-                    <span>بوابة المريض</span>
+                    <span>{t('acc.rolePatient')}</span>
                   </span>
                 )}
 
                 {role === 'courier' && approvalStatus === 'approved' && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold">
                     <BadgeCheck className="w-3.5 h-3.5" />
-                    <span>معتمد</span>
+                    <span>{t('acc.statusApproved')}</span>
                   </span>
                 )}
 
                 {role === 'courier' && approvalStatus === 'pending' && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] font-bold">
                     <Hourglass className="w-3.5 h-3.5 animate-pulse" />
-                    <span>بانتظار موافقة الإدارة</span>
+                    <span>{t('acc.statusPending')}</span>
                   </span>
                 )}
 
                 {role === 'courier' && approvalStatus === 'rejected' && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/40 text-rose-300 text-[11px] font-bold">
                     <Ban className="w-3.5 h-3.5" />
-                    <span>مرفوض / موقوف</span>
+                    <span>{t('acc.statusRejected')}</span>
                   </span>
                 )}
               </div>
 
-              <p dir="ltr" className="text-xs text-slate-400 font-mono text-right">
+              <p
+                dir="ltr"
+                className={`text-xs text-slate-400 font-mono ${isRTL ? 'text-right' : 'text-left'}`}
+              >
                 {email}
               </p>
 
@@ -1196,7 +1205,7 @@ export default function AccountPage() {
                   className="inline-flex items-center gap-1.5 text-[11px] font-mono text-slate-500 hover:text-cyan-300 transition cursor-pointer"
                 >
                   <Fingerprint className="w-3.5 h-3.5 text-cyan-400/80" />
-                  <span>معرّف الحساب: {shortAccountRef}</span>
+                  <span>{t('acc.accountIdLabel', { id: shortAccountRef })}</span>
                   {copiedField === 'ref' ? (
                     <Check className="w-3 h-3 text-emerald-400" />
                   ) : (
@@ -1249,15 +1258,15 @@ export default function AccountPage() {
                   }`}
                 >
                   {approvalStatus === 'rejected'
-                    ? 'تم رفض طلب الانضمام أو إيقاف الحساب'
-                    : 'طلب انضمامك قيد المراجعة والتدقيق من الإدارة'}
+                    ? t('acc.gateRejectedTitle')
+                    : t('acc.gatePendingTitle')}
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
                   {approvalStatus === 'rejected'
                     ? rejectionReason
-                      ? `سبب القرار الإداري: ${rejectionReason}`
-                      : 'تعذر اعتماد حساب التوصيل الخاص بك. يرجى التواصل مع إدارة المنصة لمراجعة وثائقك.'
-                    : 'تم استلام طلبك وصورة الكيملك / الهوية بنجاح. بمجرد موافقة الإدارة على حسابك، ستُفتح لك لوحة التوصيل وتبدأ فترتك التجريبية المجانية (7 أيام) تلقائياً دون الحاجة لأي دفع مسبق.'}
+                      ? t('acc.gateRejectedReason', { reason: rejectionReason })
+                      : t('acc.gateRejectedDefault')
+                    : t('acc.gatePendingDesc')}
                 </p>
               </div>
             </div>
@@ -1269,13 +1278,13 @@ export default function AccountPage() {
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 text-xs font-black transition cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>تحديث حالة الاعتماد</span>
+                <span>{t('acc.refreshApprovalBtn')}</span>
               </button>
             </div>
           </div>
         )}
 
-        {/* بطاقة الاشتراك الشهري للمندوب المعتمد فقط (7 أيام مجانية + الدفع الفوري عبر Shopier) */}
+        {/* بطاقة الاشتراك الشهري للمندوب المعتمد فقط */}
         {role === 'courier' && approvalStatus === 'approved' && (
           <div
             id="subscription"
@@ -1287,12 +1296,8 @@ export default function AccountPage() {
                   <CreditCard className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-base sm:text-lg font-black text-white">
-                    حالة الاشتراك الشهري (Shopier)
-                  </h2>
-                  <p className="text-[11px] text-slate-400">
-                    7 أيام مجانية عند البدء • إمكانية التفعيل الفوري بـ 499 ليرة دون أي عمولة على الطلبات
-                  </p>
+                  <h2 className="text-base sm:text-lg font-black text-white">{t('acc.subTitle')}</h2>
+                  <p className="text-[11px] text-slate-400">{t('acc.subSubtitle')}</p>
                 </div>
               </div>
 
@@ -1312,19 +1317,21 @@ export default function AccountPage() {
                 )}
                 <span>
                   {isExpired
-                    ? 'الاشتراك منتهي'
+                    ? t('acc.subExpired')
                     : isActivePaid
-                      ? `اشتراك نشط (${remainingDays} يوم متبقي)`
-                      : `فترة تجريبية مجانية (${remainingDays} ${remainingDays === 1 ? 'يوم متبقٍ' : 'أيام متبقية'})`}
+                      ? t('acc.subActivePaid', { days: remainingDays })
+                      : remainingDays === 1
+                        ? t('acc.subTrialOneDay')
+                        : t('acc.subTrialDays', { days: remainingDays })}
                 </span>
               </span>
             </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px] text-slate-400 font-semibold">
-                <span>مدة الباقة الحالية ({totalCycleDays} يوم)</span>
+                <span>{t('acc.subCurrentCycle', { days: totalCycleDays })}</span>
                 <span className="text-cyan-300 font-bold tabular-nums">
-                  {remainingDays} / {totalCycleDays} يوم
+                  {t('acc.subDaysRatio', { remaining: remainingDays, total: totalCycleDays })}
                 </span>
               </div>
               <div className="w-full h-2 rounded-full bg-slate-800/90 overflow-hidden">
@@ -1343,7 +1350,7 @@ export default function AccountPage() {
                 <div className="flex items-center gap-1.5 text-[11px] text-slate-400 pt-1">
                   <CalendarCheck2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                   <span>
-                    {isExpired ? 'انتهت الصلاحية بتاريخ:' : 'تاريخ انتهاء الفترة الحالية:'}{' '}
+                    {isExpired ? t('acc.subExpiredOn') : t('acc.subExpiresOn')}{' '}
                     <strong className="text-slate-200">{formattedExpiryDate}</strong>
                   </span>
                 </div>
@@ -1351,16 +1358,17 @@ export default function AccountPage() {
             </div>
 
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              تمنحك المنصة <strong className="text-cyan-300">7 أيام مجانية</strong> لاستقبال وتوصيل
-              الطلبات فوراً، وإذا رغبت في التفعيل الفوري للاشتراك الشهري بقيمة{' '}
-              <strong className="text-white">499 ليرة تركية</strong> في أي وقت يمكنك الدفع مباشرة
-              عبر Shopier وسيتم إضافة 30 يوماً كاملة لحسابك.
+              {t('acc.subDescPart1')}{' '}
+              <strong className="text-cyan-300">{t('acc.subDescFreeDays')}</strong>{' '}
+              {t('acc.subDescPart2')}{' '}
+              <strong className="text-white">{t('acc.subDescPrice')}</strong>{' '}
+              {t('acc.subDescPart3')}
             </p>
 
             <div className="bg-[#05080f] border border-white/10 rounded-2xl p-3.5 space-y-2.5">
               <div className="flex items-center gap-2 text-[11px] font-bold text-slate-300">
                 <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0" />
-                <span>أدخل نفس البريد أو رقم الهاتف أدناه في صفحة الدفع ليتم التفعيل تلقائياً:</span>
+                <span>{t('acc.subCopyHint')}</span>
               </div>
               <div className="flex flex-wrap gap-2">
                 {email && (
@@ -1425,7 +1433,7 @@ export default function AccountPage() {
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${verifyingPayment ? 'animate-spin' : ''}`} />
                 <span>
-                  {verifyingPayment ? 'جاري التحقق من الدفع...' : 'أتممت الدفع — تحديث الاشتراك'}
+                  {verifyingPayment ? t('acc.subVerifyingBtn') : t('acc.subVerifyBtn')}
                 </span>
               </button>
 
@@ -1436,7 +1444,7 @@ export default function AccountPage() {
                 className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:opacity-95 text-slate-950 text-xs sm:text-sm font-black shadow-lg shadow-cyan-500/20 transition"
               >
                 <CreditCard className="w-4 h-4" />
-                <span>الدفع الفوري وتفعيل الاشتراك (499 ليرة)</span>
+                <span>{t('acc.subPayNowBtn')}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             </div>
@@ -1449,60 +1457,66 @@ export default function AccountPage() {
         >
           <div className="border-b border-white/[0.08] pb-4">
             <h2 className="text-base sm:text-lg font-black text-white">
-              {role === 'courier'
-                ? 'البيانات الشخصية ونطاق التوصيل'
-                : 'البيانات الشخصية والمنطقة الافتراضية'}
+              {role === 'courier' ? t('acc.formTitleCourier') : t('acc.formTitlePatient')}
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              {role === 'courier'
-                ? 'تظهر الطلبات المتاحة بناءً على الولاية والمنطقة المحددة أدناه'
-                : 'تُستخدم هذه البيانات لتعبئة ولايتك ومنطقتك تلقائياً عند طلب دواء'}
+              {role === 'courier' ? t('acc.formSubCourier') : t('acc.formSubPatient')}
             </p>
           </div>
 
           <div className="space-y-2">
             <label className="block text-xs font-bold text-slate-400">
-              البريد الإلكتروني الموثّق
+              {t('acc.verifiedEmailLabel')}
             </label>
             <div className="relative">
-              <Mail className="w-4 h-4 text-slate-500 absolute right-4 top-1/2 -translate-y-1/2" />
+              <Mail
+                className={`w-4 h-4 text-slate-500 absolute ${isRTL ? 'right-4' : 'left-4'} top-1/2 -translate-y-1/2`}
+              />
               <input
                 type="email"
                 value={email}
                 disabled
                 dir="ltr"
-                className="w-full bg-[#060a14]/75 border border-slate-800/80 rounded-2xl py-3.5 pr-11 pl-4 text-sm text-slate-500 text-right cursor-not-allowed"
+                className={`w-full bg-[#060a14]/75 border border-slate-800/80 rounded-2xl py-3.5 ${isRTL ? 'pr-11 pl-4 text-right' : 'pl-11 pr-4 text-left'} text-sm text-slate-500 cursor-not-allowed`}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-300">الاسم الكامل</label>
+              <label className="block text-xs font-bold text-slate-300">
+                {t('acc.fullNameLabel')}
+              </label>
               <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute right-4 top-1/2 -translate-y-1/2" />
+                <User
+                  className={`w-4 h-4 text-slate-400 absolute ${isRTL ? 'right-4' : 'left-4'} top-1/2 -translate-y-1/2`}
+                />
                 <input
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   required
-                  placeholder="أدخل اسمك الكامل"
-                  className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-4 text-sm text-white outline-none transition"
+                  placeholder={t('acc.fullNamePlaceholder')}
+                  className={`w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 ${isRTL ? 'pr-11 pl-4' : 'pl-11 pr-4'} text-sm text-white outline-none transition`}
                 />
               </div>
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-300">رقم الهاتف</label>
+              <label className="block text-xs font-bold text-slate-300">
+                {t('acc.phoneLabel')}
+              </label>
               <div className="relative">
-                <Phone className="w-4 h-4 text-slate-400 absolute right-4 top-1/2 -translate-y-1/2" />
+                <Phone
+                  className={`w-4 h-4 text-slate-400 absolute ${isRTL ? 'right-4' : 'left-4'} top-1/2 -translate-y-1/2`}
+                />
                 <input
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   dir="ltr"
                   placeholder="05XX XXX XX XX"
-                  className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-4 text-sm text-white text-right outline-none transition"
+                  className={`w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 ${isRTL ? 'pr-11 pl-4 text-right' : 'pl-11 pr-4 text-left'} text-sm text-white outline-none transition`}
                 />
               </div>
             </div>
@@ -1510,9 +1524,13 @@ export default function AccountPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-300">الولاية الافتراضية</label>
+              <label className="block text-xs font-bold text-slate-300">
+                {t('acc.defaultCityLabel')}
+              </label>
               <div className="relative">
-                <MapPin className="w-4 h-4 text-cyan-400 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <MapPin
+                  className={`w-4 h-4 text-cyan-400 absolute ${isRTL ? 'right-4' : 'left-4'} top-1/2 -translate-y-1/2 pointer-events-none`}
+                />
                 <select
                   value={city}
                   onChange={(e) => {
@@ -1520,7 +1538,7 @@ export default function AccountPage() {
                     setDistrict('');
                     setDistrictDropdownOpen(true);
                   }}
-                  className="w-full appearance-none bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-10 text-sm text-white outline-none transition cursor-pointer"
+                  className={`w-full appearance-none bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 ${isRTL ? 'pr-11 pl-10' : 'pl-11 pr-10'} text-sm text-white outline-none transition cursor-pointer`}
                 >
                   {ALL_TURKEY_CITIES.map((cityName) => (
                     <option key={cityName} value={cityName} className="bg-slate-900 text-white">
@@ -1528,15 +1546,17 @@ export default function AccountPage() {
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <ChevronDown
+                  className={`w-4 h-4 text-slate-400 absolute ${isRTL ? 'left-4' : 'right-4'} top-1/2 -translate-y-1/2 pointer-events-none`}
+                />
               </div>
             </div>
 
             <div ref={districtBoxRef} className="space-y-2 relative">
               <label className="block text-xs font-bold text-slate-300">
-                المنطقة{' '}
+                {t('acc.districtLabel')}{' '}
                 <span className="text-[11px] text-cyan-400/80 font-normal">
-                  (اختر من القائمة أو اكتب)
+                  {t('acc.districtHint')}
                 </span>
               </label>
 
@@ -1552,13 +1572,15 @@ export default function AccountPage() {
                   }}
                   placeholder={
                     cityDistricts.length > 0
-                      ? `اختر منطقة في ${city} أو اكتبها...`
-                      : 'اكتب اسم المنطقة...'
+                      ? t('acc.districtPlaceholderWithCity', { city })
+                      : t('acc.districtPlaceholderEmpty')
                   }
-                  className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-4 pl-16 text-sm text-white outline-none transition"
+                  className={`w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 ${isRTL ? 'pr-4 pl-16' : 'pl-4 pr-16'} text-sm text-white outline-none transition`}
                 />
 
-                <div className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                <div
+                  className={`absolute ${isRTL ? 'left-2.5' : 'right-2.5'} top-1/2 -translate-y-1/2 flex items-center gap-1`}
+                >
                   {district && (
                     <button
                       type="button"
@@ -1567,7 +1589,7 @@ export default function AccountPage() {
                         setDistrictDropdownOpen(true);
                       }}
                       className="p-1 rounded-lg text-slate-500 hover:text-rose-400 transition cursor-pointer"
-                      title="مسح المنطقة"
+                      title={t('acc.clearDistrictTitle')}
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1576,7 +1598,7 @@ export default function AccountPage() {
                     type="button"
                     onClick={() => setDistrictDropdownOpen((prev) => !prev)}
                     className="p-1 rounded-lg text-slate-400 hover:text-cyan-300 transition cursor-pointer"
-                    title="عرض قائمة المناطق"
+                    title={t('acc.showDistrictsTitle')}
                   >
                     <ChevronDown
                       className={`w-4 h-4 transition-transform duration-200 ${
@@ -1590,7 +1612,7 @@ export default function AccountPage() {
               {districtDropdownOpen && filteredDistricts.length > 0 && (
                 <div className="absolute z-40 mt-1.5 w-full max-h-56 overflow-y-auto rounded-2xl bg-[#0b1220] border border-cyan-500/30 shadow-2xl py-1.5 backdrop-blur-xl">
                   <div className="px-3.5 py-1.5 text-[10px] font-bold text-slate-400 border-b border-white/5">
-                    مناطق {city} المتاحة (أو اكتب اسم منطقتك أعلاه)
+                    {t('acc.districtsDropdownHeader', { city })}
                   </div>
                   {filteredDistricts.map((item) => {
                     const isSelected = district.trim().toLowerCase() === item.toLowerCase();
@@ -1602,7 +1624,7 @@ export default function AccountPage() {
                           setDistrict(item);
                           setDistrictDropdownOpen(false);
                         }}
-                        className={`w-full text-right px-4 py-2.5 text-xs sm:text-sm transition flex items-center justify-between cursor-pointer ${
+                        className={`w-full ${isRTL ? 'text-right' : 'text-left'} px-4 py-2.5 text-xs sm:text-sm transition flex items-center justify-between cursor-pointer ${
                           isSelected
                             ? 'bg-cyan-500/20 text-cyan-300 font-extrabold'
                             : 'text-slate-200 hover:bg-slate-800/80'
@@ -1641,16 +1663,14 @@ export default function AccountPage() {
             className="w-full py-4 px-6 rounded-2xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:opacity-95 text-slate-950 font-black text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-cyan-500/25 transition disabled:opacity-60 cursor-pointer"
           >
             <Save className="w-4 h-4" />
-            <span>{saving ? 'جاري حفظ التغييرات...' : 'حفظ التغييرات'}</span>
+            <span>{saving ? t('acc.savingBtn') : t('common.save')}</span>
           </button>
         </form>
 
         <div className="relative z-10 bg-[#0a101d]/75 backdrop-blur-xl border border-white/[0.08] rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <h3 className="text-sm sm:text-base font-black text-white">الأمان وإدارة الجلسة</h3>
-            <p className="text-xs text-slate-400">
-              تغيير كلمة المرور أو استعادتها برمز تحقق، أو إنهاء جلستك الحالية على هذا الجهاز
-            </p>
+            <h3 className="text-sm sm:text-base font-black text-white">{t('acc.securityTitle')}</h3>
+            <p className="text-xs text-slate-400">{t('acc.securitySub')}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -1660,7 +1680,7 @@ export default function AccountPage() {
               className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-slate-800/90 hover:bg-slate-800 border border-white/10 hover:border-cyan-400/40 text-cyan-300 font-extrabold text-xs transition cursor-pointer"
             >
               <KeyRound className="w-4 h-4" />
-              <span>تغيير كلمة المرور</span>
+              <span>{t('acc.changePasswordBtn')}</span>
             </button>
 
             <button
@@ -1670,7 +1690,7 @@ export default function AccountPage() {
               className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-extrabold text-xs transition cursor-pointer disabled:opacity-60"
             >
               <LogOut className="w-4 h-4" />
-              <span>تسجيل الخروج</span>
+              <span>{t('nav.signOut')}</span>
             </button>
           </div>
         </div>

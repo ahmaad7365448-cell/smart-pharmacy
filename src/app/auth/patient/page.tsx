@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   Pill,
   Mail,
@@ -57,6 +58,7 @@ function isAdminAccount(userEmail?: string | null, profile?: any) {
 }
 
 export default function PatientAuthPage() {
+  const { t, dir, isRTL } = useLanguage();
   const router = useRouter();
   const supabase = useMemo(() => getSupabaseBrowser(), []);
 
@@ -130,7 +132,12 @@ export default function PatientAuthPage() {
     });
 
     if (error) {
-      setErrorMsg(`تعذر تسجيل الدخول عبر ${provider}: ${error.message}`);
+      setErrorMsg(
+        t("patAuth.oauthError", {
+          provider: provider === "google" ? "Google" : "Facebook",
+          message: error.message,
+        })
+      );
       setOauthLoading(null);
     }
   }
@@ -176,7 +183,7 @@ export default function PatientAuthPage() {
           );
 
           if (!data.session) {
-            setSuccessMsg("تم إنشاء حسابك بنجاح! يرجى تأكيد بريدك الإلكتروني ثم تسجيل الدخول.");
+            setSuccessMsg(t("patAuth.signUpSuccess"));
             setIsSignUp(false);
             return;
           }
@@ -190,7 +197,7 @@ export default function PatientAuthPage() {
         });
 
         if (error || !signInData.user) {
-          throw new Error("البريد الإلكتروني أو كلمة المرور غير صحيحة.");
+          throw new Error(t("patAuth.invalidCreds"));
         }
 
         const { data: profile } = await supabase
@@ -202,7 +209,7 @@ export default function PatientAuthPage() {
         redirectByRole(signInData.user.email, profile);
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "حدث خطأ غير متوقع، يرجى المحاولة مرة أخرى.");
+      setErrorMsg(err.message || t("patAuth.unexpectedError"));
     } finally {
       setLoading(false);
     }
@@ -216,8 +223,10 @@ export default function PatientAuthPage() {
     );
   }
 
+  const [heroBefore, heroAfter] = t("patAuth.heroTitle").split("{highlight}");
+
   return (
-    <div dir="rtl" className="relative py-6 sm:py-10 pb-28 px-4 max-w-6xl mx-auto">
+    <div dir={dir} className="relative py-6 sm:py-10 pb-28 px-4 max-w-6xl mx-auto">
       {/* إضاءات خلفية طبية ناعمة */}
       <div className="pointer-events-none absolute -top-24 -right-24 w-96 h-96 rounded-full bg-cyan-500/10 blur-[120px]" />
       <div className="pointer-events-none absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-indigo-600/10 blur-[120px]" />
@@ -226,33 +235,30 @@ export default function PatientAuthPage() {
       <div className="relative z-10 flex items-center justify-between gap-3 mb-8 pb-4 border-b border-slate-800/70">
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-bold">
           <Sparkles className="w-3.5 h-3.5" />
-          <span>بوابة المرضى وطالبي الأدوية — مجانية 100%</span>
+          <span>{t("patAuth.topBadge")}</span>
         </div>
       </div>
 
       <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-6 space-y-6">
           <h1 className="text-3xl md:text-4xl font-extrabold text-white leading-snug">
-            اطلب دواءك من أقرب{" "}
+            {heroBefore}
             <span className="text-transparent bg-clip-text bg-gradient-to-l from-cyan-400 to-teal-300">
-              صيدلية مناوبة
-            </span>{" "}
-            إلى باب منزلك
+              {t("patAuth.heroHighlight")}
+            </span>
+            {heroAfter}
           </h1>
 
-          <p className="text-sm text-slate-300 leading-relaxed">
-            منصة صيدليتي الذكية تربطك مباشرة بأقرب مندوب توصيل معتمد في ولايتك لإحضار الأدوية
-            والوصفات الطبية ليلاً ونهاراً بكل سرعة وأمان، دون أي رسوم اشتراك على المريض.
-          </p>
+          <p className="text-sm text-slate-300 leading-relaxed">{t("patAuth.heroDesc")}</p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
             <div className="bg-slate-900/75 backdrop-blur-md border border-slate-800/90 rounded-2xl p-4 space-y-2">
               <div className="w-9 h-9 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center">
                 <Clock className="w-5 h-5" />
               </div>
-              <h3 className="text-xs font-bold text-white">تغطية 81 ولاية تركية</h3>
+              <h3 className="text-xs font-bold text-white">{t("patAuth.feat1Title")}</h3>
               <p className="text-[11px] text-slate-400 leading-relaxed">
-                بيانات محدثة لحظياً لجميع الصيدليات المناوبة (Nöbetçi Eczane) مع العنوان والهاتف.
+                {t("patAuth.feat1Desc")}
               </p>
             </div>
 
@@ -260,9 +266,9 @@ export default function PatientAuthPage() {
               <div className="w-9 h-9 rounded-xl bg-teal-500/15 text-teal-400 flex items-center justify-center">
                 <ShieldCheck className="w-5 h-5" />
               </div>
-              <h3 className="text-xs font-bold text-white">خصوصية ومحادثة خاصة</h3>
+              <h3 className="text-xs font-bold text-white">{t("patAuth.feat2Title")}</h3>
               <p className="text-[11px] text-slate-400 leading-relaxed">
-                أرفق صورة الوصفة أو كودها (Reçete Kodu) وتواصل مع المندوب المكلّف فقط.
+                {t("patAuth.feat2Desc")}
               </p>
             </div>
           </div>
@@ -270,8 +276,7 @@ export default function PatientAuthPage() {
           <div className="bg-cyan-950/30 border border-cyan-500/25 rounded-2xl p-4 flex items-start gap-3">
             <HeartHandshake className="w-6 h-6 text-cyan-400 shrink-0 mt-0.5" />
             <p className="text-xs text-cyan-100 leading-relaxed">
-              <strong>استخدام مجاني بالكامل للمرضى:</strong> لا يدفع طالب الدواء أي اشتراك للمنصة،
-              فقط قيمة الدواء حسب فاتورة الصيدلية الرسمية.
+              <strong>{t("patAuth.freeNoteTitle")}</strong> {t("patAuth.freeNoteBody")}
             </p>
           </div>
         </div>
@@ -284,12 +289,10 @@ export default function PatientAuthPage() {
               </div>
               <div>
                 <h2 className="text-lg font-extrabold text-white">
-                  {isSignUp ? "حساب طالب دواء جديد" : "تسجيل الدخول"}
+                  {isSignUp ? t("patAuth.formTitleSignUp") : t("patAuth.formTitleSignIn")}
                 </h2>
                 <p className="text-xs text-slate-400">
-                  {isSignUp
-                    ? "أنشئ حسابك المجاني خلال ثوانٍ لطلب الأدوية"
-                    : "أهلاً بعودتك إلى صيدليتي الذكية"}
+                  {isSignUp ? t("patAuth.formSubSignUp") : t("patAuth.formSubSignIn")}
                 </p>
               </div>
             </div>
@@ -307,7 +310,7 @@ export default function PatientAuthPage() {
                     : "text-slate-400 hover:text-white"
                 }`}
               >
-                تسجيل الدخول
+                {t("patAuth.tabSignIn")}
               </button>
               <button
                 type="button"
@@ -321,7 +324,7 @@ export default function PatientAuthPage() {
                     : "text-slate-400 hover:text-white"
                 }`}
               >
-                إنشاء حساب مجاني
+                {t("patAuth.tabSignUp")}
               </button>
             </div>
 
@@ -390,7 +393,7 @@ export default function PatientAuthPage() {
 
             <div className="relative flex items-center">
               <div className="flex-grow border-t border-slate-800" />
-              <span className="mx-3 text-[11px] text-slate-500">أو عبر البريد الإلكتروني</span>
+              <span className="mx-3 text-[11px] text-slate-500">{t("patAuth.orViaEmail")}</span>
               <div className="flex-grow border-t border-slate-800" />
             </div>
 
@@ -398,24 +401,38 @@ export default function PatientAuthPage() {
               {isSignUp && (
                 <>
                   <div>
-                    <label className="block text-xs text-slate-300 mb-1">الاسم الكامل *</label>
+                    <label className="block text-xs text-slate-300 mb-1">
+                      {t("patAuth.fullNameLabel")}
+                    </label>
                     <div className="relative">
-                      <User className="w-4 h-4 text-slate-500 absolute right-3.5 top-3" />
+                      <User
+                        className={`w-4 h-4 text-slate-500 absolute ${
+                          isRTL ? "right-3.5" : "left-3.5"
+                        } top-3`}
+                      />
                       <input
                         type="text"
                         required
-                        placeholder="أدخل اسمك الكامل"
+                        placeholder={t("patAuth.fullNamePlaceholder")}
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        className="w-full bg-[#080c14] border border-slate-800 rounded-xl pr-10 pl-3.5 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                        className={`w-full bg-[#080c14] border border-slate-800 rounded-xl ${
+                          isRTL ? "pr-10 pl-3.5" : "pl-10 pr-3.5"
+                        } py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none`}
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs text-slate-300 mb-1">رقم الهاتف *</label>
+                    <label className="block text-xs text-slate-300 mb-1">
+                      {t("patAuth.phoneLabel")}
+                    </label>
                     <div className="relative">
-                      <Phone className="w-4 h-4 text-slate-500 absolute right-3.5 top-3" />
+                      <Phone
+                        className={`w-4 h-4 text-slate-500 absolute ${
+                          isRTL ? "right-3.5" : "left-3.5"
+                        } top-3`}
+                      />
                       <input
                         type="tel"
                         required
@@ -423,14 +440,18 @@ export default function PatientAuthPage() {
                         placeholder="05XX XXX XX XX"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
-                        className="w-full bg-[#080c14] border border-slate-800 rounded-xl pr-10 pl-3.5 py-2.5 text-sm text-white text-left focus:border-cyan-400 focus:outline-none"
+                        className={`w-full bg-[#080c14] border border-slate-800 rounded-xl ${
+                          isRTL ? "pr-10 pl-3.5" : "pl-10 pr-3.5"
+                        } py-2.5 text-sm text-white text-left focus:border-cyan-400 focus:outline-none`}
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs text-slate-300 mb-1">الولاية *</label>
+                      <label className="block text-xs text-slate-300 mb-1">
+                        {t("patAuth.cityLabel")}
+                      </label>
                       <select
                         value={city}
                         onChange={(e) => setCity(e.target.value)}
@@ -444,11 +465,13 @@ export default function PatientAuthPage() {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs text-slate-300 mb-1">المنطقة *</label>
+                      <label className="block text-xs text-slate-300 mb-1">
+                        {t("patAuth.districtLabel")}
+                      </label>
                       <input
                         type="text"
                         required
-                        placeholder="مثال: Osmangazi"
+                        placeholder={t("patAuth.districtPlaceholder")}
                         value={district}
                         onChange={(e) => setDistrict(e.target.value)}
                         className="w-full bg-[#080c14] border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
@@ -458,16 +481,22 @@ export default function PatientAuthPage() {
 
                   <div>
                     <label className="block text-xs text-slate-300 mb-1">
-                      عنوان التوصيل الافتراضي (اختياري)
+                      {t("patAuth.defaultAddressLabel")}
                     </label>
                     <div className="relative">
-                      <MapPin className="w-4 h-4 text-slate-500 absolute right-3.5 top-3" />
+                      <MapPin
+                        className={`w-4 h-4 text-slate-500 absolute ${
+                          isRTL ? "right-3.5" : "left-3.5"
+                        } top-3`}
+                      />
                       <input
                         type="text"
-                        placeholder="الحي، الشارع، رقم البناء"
+                        placeholder={t("patAuth.defaultAddressPlaceholder")}
                         value={defaultAddress}
                         onChange={(e) => setDefaultAddress(e.target.value)}
-                        className="w-full bg-[#080c14] border border-slate-800 rounded-xl pr-10 pl-3.5 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                        className={`w-full bg-[#080c14] border border-slate-800 rounded-xl ${
+                          isRTL ? "pr-10 pl-3.5" : "pl-10 pr-3.5"
+                        } py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none`}
                       />
                     </div>
                   </div>
@@ -475,9 +504,15 @@ export default function PatientAuthPage() {
               )}
 
               <div>
-                <label className="block text-xs text-slate-300 mb-1">البريد الإلكتروني *</label>
+                <label className="block text-xs text-slate-300 mb-1">
+                  {t("patAuth.emailLabel")}
+                </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-500 absolute right-3.5 top-3" />
+                  <Mail
+                    className={`w-4 h-4 text-slate-500 absolute ${
+                      isRTL ? "right-3.5" : "left-3.5"
+                    } top-3`}
+                  />
                   <input
                     type="email"
                     required
@@ -485,15 +520,23 @@ export default function PatientAuthPage() {
                     placeholder="name@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full bg-[#080c14] border border-slate-800 rounded-xl pr-10 pl-3.5 py-2.5 text-sm text-white text-left focus:border-cyan-400 focus:outline-none"
+                    className={`w-full bg-[#080c14] border border-slate-800 rounded-xl ${
+                      isRTL ? "pr-10 pl-3.5" : "pl-10 pr-3.5"
+                    } py-2.5 text-sm text-white text-left focus:border-cyan-400 focus:outline-none`}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs text-slate-300 mb-1">كلمة المرور *</label>
+                <label className="block text-xs text-slate-300 mb-1">
+                  {t("patAuth.passwordLabel")}
+                </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-500 absolute right-3.5 top-3" />
+                  <Lock
+                    className={`w-4 h-4 text-slate-500 absolute ${
+                      isRTL ? "right-3.5" : "left-3.5"
+                    } top-3`}
+                  />
                   <input
                     type={showPassword ? "text" : "password"}
                     required
@@ -502,12 +545,14 @@ export default function PatientAuthPage() {
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full bg-[#080c14] border border-slate-800 rounded-xl pr-10 pl-10 py-2.5 text-sm text-white text-left focus:border-cyan-400 focus:outline-none"
+                    className="w-full bg-[#080c14] border border-slate-800 rounded-xl px-10 py-2.5 text-sm text-white text-left focus:border-cyan-400 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute left-3 top-3 text-slate-400 hover:text-white transition"
+                    className={`absolute ${
+                      isRTL ? "left-3" : "right-3"
+                    } top-3 text-slate-400 hover:text-white transition cursor-pointer`}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -524,7 +569,9 @@ export default function PatientAuthPage() {
                 ) : (
                   <CheckCircle2 className="w-4 h-4" />
                 )}
-                <span>{isSignUp ? "إنشاء حساب طالب دواء مجاناً" : "دخول إلى حسابي"}</span>
+                <span>
+                  {isSignUp ? t("patAuth.submitSignUp") : t("patAuth.submitSignIn")}
+                </span>
               </button>
             </form>
           </div>

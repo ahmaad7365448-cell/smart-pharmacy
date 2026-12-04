@@ -21,13 +21,22 @@ import {
   Sparkles,
   X,
   ChevronLeft,
+  ChevronRight,
   Activity,
   MapPin,
   HeartPulse,
   Hourglass,
+  Globe,
 } from 'lucide-react';
 import { useUserRole } from '@/lib/useUserRole';
 import { getSupabaseBrowserClient } from '@/lib/supabaseBrowser';
+import { Language, useLanguage } from '@/context/LanguageContext';
+
+const LANG_OPTIONS: { code: Language; label: string }[] = [
+  { code: 'ar', label: 'عربي' },
+  { code: 'en', label: 'EN' },
+  { code: 'tr', label: 'TR' },
+];
 
 function BrandLogo({ sizeClass = 'w-10 h-10 sm:w-11 sm:h-11' }: { sizeClass?: string }) {
   return (
@@ -88,11 +97,43 @@ function BrandLogo({ sizeClass = 'w-10 h-10 sm:w-11 sm:h-11' }: { sizeClass?: st
   );
 }
 
+function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
+  const { lang, setLang } = useLanguage();
+
+  return (
+    <div
+      dir="ltr"
+      className={`inline-flex items-center rounded-xl bg-white/[0.04] border border-white/10 p-0.5 ${
+        compact ? 'gap-0.5' : 'gap-1'
+      }`}
+    >
+      {LANG_OPTIONS.map((opt) => {
+        const active = lang === opt.code;
+        return (
+          <button
+            key={opt.code}
+            type="button"
+            onClick={() => setLang(opt.code)}
+            className={`px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-black transition cursor-pointer ${
+              active
+                ? 'bg-gradient-to-r from-cyan-400 to-teal-400 text-slate-950 shadow-sm'
+                : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+            }`}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
   const { user, role, loading } = useUserRole();
+  const { dir, isRTL, t } = useLanguage();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -184,33 +225,33 @@ export default function Navbar() {
   const exploreLinks = [
     {
       href: homeHref,
-      label: 'الرئيسية',
-      subtitle: isLoggedIn ? 'لوحة حسابك والخدمات السريعة' : 'نظرة عامة والوصول السريع',
+      label: t('nav.home'),
+      subtitle: isLoggedIn ? t('nav.homeSubAuth') : t('nav.homeSubGuest'),
       icon: Home,
     },
     {
       href: '/pharmacies',
-      label: 'الصيدليات المناوبة',
-      subtitle: 'تحديث مباشر في 81 ولاية',
+      label: t('nav.pharmacies'),
+      subtitle: t('nav.pharmaciesSub'),
       icon: Building2,
       badge: '24/7',
     },
     {
       href: '/services',
-      label: 'خدماتنا وما نُقدّم',
-      subtitle: 'منظومة التوصيل والتشفير الطبي',
+      label: t('nav.services'),
+      subtitle: t('nav.servicesSub'),
       icon: Layers,
     },
     {
       href: '/about',
-      label: 'نبذة عنا',
-      subtitle: 'رؤيتنا ومعايير الجودة الطبية',
+      label: t('nav.about'),
+      subtitle: t('nav.aboutSub'),
       icon: Info,
     },
     {
       href: '/contact',
-      label: 'تواصل معنا',
-      subtitle: 'الدعم الفني وخدمة العملاء',
+      label: t('nav.contact'),
+      subtitle: t('nav.contactSub'),
       icon: Phone,
     },
   ];
@@ -220,22 +261,22 @@ export default function Navbar() {
       return [
         {
           href: '/admin',
-          label: 'لوحة القيادة والاعتماد',
-          subtitle: 'مراجعة وثائق المناديب والإدارة',
+          label: t('nav.adminDashboard'),
+          subtitle: t('nav.adminDashboardSub'),
           icon: ShieldCheck,
           accent: 'text-amber-300',
         },
         {
           href: '/requests',
-          label: 'مراقبة الطلبات والمحادثات',
-          subtitle: 'غرفة التدقيق الحية للعمليات',
+          label: t('nav.adminRequests'),
+          subtitle: t('nav.adminRequestsSub'),
           icon: ClipboardList,
           accent: 'text-cyan-300',
         },
         {
           href: '/messages',
-          label: 'مركز الرسائل',
-          subtitle: 'متابعة المحادثات الجارية',
+          label: t('nav.messagesCenter'),
+          subtitle: t('nav.messagesCenterSub'),
           icon: MessageSquare,
           accent: 'text-teal-300',
         },
@@ -246,15 +287,15 @@ export default function Navbar() {
       return [
         {
           href: '/messages',
-          label: 'محادثات المرضى',
-          subtitle: 'التواصل المباشر لتنسيق التسليم',
+          label: t('nav.courierMessages'),
+          subtitle: t('nav.courierMessagesSub'),
           icon: MessageSquare,
           accent: 'text-emerald-300',
         },
         {
           href: '/account',
-          label: 'حساب المندوب والاشتراك',
-          subtitle: 'حالة الاعتماد والملف الشخصي',
+          label: t('nav.courierAccount'),
+          subtitle: t('nav.courierAccountSub'),
           icon: User,
           accent: 'text-teal-300',
         },
@@ -265,8 +306,8 @@ export default function Navbar() {
       return [
         {
           href: '/account',
-          label: 'حالة طلب الانضمام والوثائق',
-          subtitle: 'بانتظار مراجعة واعتماد الإدارة',
+          label: t('nav.pendingAccount'),
+          subtitle: t('nav.pendingAccountSub'),
           icon: Hourglass,
           accent: 'text-amber-300',
         },
@@ -277,15 +318,15 @@ export default function Navbar() {
       return [
         {
           href: '/messages',
-          label: 'المحادثات مع المندوب',
-          subtitle: 'متابعة التوصيل والتواصل الفوري',
+          label: t('nav.patientMessages'),
+          subtitle: t('nav.patientMessagesSub'),
           icon: MessageSquare,
           accent: 'text-emerald-300',
         },
         {
           href: '/account',
-          label: 'ملفي الشخصي وعنواني',
-          subtitle: 'إدارة بيانات الحساب والولاية',
+          label: t('nav.patientAccount'),
+          subtitle: t('nav.patientAccountSub'),
           icon: User,
           accent: 'text-teal-300',
         },
@@ -295,44 +336,46 @@ export default function Navbar() {
     return [
       {
         href: '/auth/courier',
-        label: 'انضم كمندوب توصيل',
-        subtitle: 'اعمل ضمن شبكة التوصيل المعتمدة',
+        label: t('nav.joinCourier'),
+        subtitle: t('nav.joinCourierSub'),
         icon: Truck,
         accent: 'text-emerald-300',
       },
     ];
-  }, [isAdmin, isApprovedCourier, isPendingCourier, isLoggedIn]);
+  }, [isAdmin, isApprovedCourier, isPendingCourier, isLoggedIn, t]);
 
   const roleBadgeLabel = isAdmin
-    ? 'مدير النظام'
+    ? t('nav.roleAdmin')
     : isApprovedCourier
-      ? 'مندوب معتمد'
+      ? t('nav.roleCourierApproved')
       : isPendingCourier
-        ? 'بانتظار الاعتماد'
-        : 'حساب مريض';
+        ? t('nav.roleCourierPending')
+        : t('nav.rolePatient');
 
-  const userInitials = (user?.fullName || 'م')
+  const userInitials = (user?.fullName || 'U')
     .trim()
     .split(/\s+/)
     .slice(0, 2)
     .map((part: string) => part[0])
     .join('');
 
+  const ForwardChevron = isRTL ? ChevronLeft : ChevronRight;
+
   return (
     <>
       <header
-        dir="rtl"
+        dir={dir}
         className="sticky top-0 z-50 w-full bg-[#05080f]/85 backdrop-blur-2xl border-b border-white/[0.08] shadow-[0_10px_35px_rgba(0,0,0,0.55)]"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
-          <Link href={homeHref} className="flex items-center gap-3 group shrink-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-2">
+          <Link href={homeHref} className="flex items-center gap-2.5 group shrink-0">
             <div className="relative group-hover:scale-105 transition-transform">
               <BrandLogo />
               <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#05080f]" />
             </div>
             <div className="leading-tight">
               <div className="text-sm sm:text-base font-black text-white tracking-tight group-hover:text-cyan-200 transition-colors">
-                صيدليتي الذكية
+                {t('brand.name')}
               </div>
               <div
                 dir="ltr"
@@ -343,15 +386,15 @@ export default function Navbar() {
             </div>
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-1.5 bg-white/[0.03] border border-white/[0.07] rounded-2xl p-1.5">
+          <nav className="hidden lg:flex items-center gap-1 bg-white/[0.03] border border-white/[0.07] rounded-2xl p-1.5">
             {exploreLinks.map((item) => {
               const Icon = item.icon;
               const isActive = pathname === item.href;
               return (
                 <Link
-                  key={item.label}
+                  key={item.href + item.label}
                   href={item.href}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${
+                  className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-extrabold transition ${
                     isActive
                       ? 'bg-gradient-to-l from-cyan-500/20 to-teal-500/15 border border-cyan-400/40 text-cyan-200 shadow-sm'
                       : 'text-slate-300 hover:text-white hover:bg-white/[0.05]'
@@ -364,11 +407,13 @@ export default function Navbar() {
             })}
           </nav>
 
-          <div className="hidden lg:flex items-center gap-2.5">
+          <div className="hidden lg:flex items-center gap-2">
+            <LanguageSwitcher />
+
             {!isAdmin && (
               <Link
                 href={smartOrderHref}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-black transition ${
+                className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-black transition ${
                   isPendingCourier
                     ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/40 text-amber-200'
                     : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-400/40 text-cyan-200'
@@ -377,12 +422,14 @@ export default function Navbar() {
                 {isPendingCourier ? (
                   <>
                     <Hourglass className="w-3.5 h-3.5 text-amber-300" />
-                    <span>بانتظار موافقة الإدارة</span>
+                    <span>{t('nav.pendingBtn')}</span>
                   </>
                 ) : (
                   <>
                     <Pill className="w-3.5 h-3.5 text-cyan-300" />
-                    <span>{isApprovedCourier ? 'لوحة التوصيل' : 'طلب دواء'}</span>
+                    <span>
+                      {isApprovedCourier ? t('nav.deliveryDashboard') : t('nav.orderMedicine')}
+                    </span>
                   </>
                 )}
               </Link>
@@ -391,10 +438,10 @@ export default function Navbar() {
             {isAdmin && (
               <Link
                 href="/admin"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-xs font-black transition"
+                className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-xs font-black transition"
               >
                 <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
-                <span>لوحة الإدارة</span>
+                <span>{t('nav.adminDashboardShort')}</span>
               </Link>
             )}
 
@@ -402,19 +449,19 @@ export default function Navbar() {
               <div className="flex items-center gap-2">
                 <Link
                   href="/account"
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-extrabold text-white transition"
+                  className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-extrabold text-white transition"
                 >
                   <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-cyan-400 to-teal-400 text-slate-950 font-black text-[11px] flex items-center justify-center">
                     {userInitials}
                   </span>
-                  <span className="max-w-[110px] truncate">{user?.fullName || 'حسابي'}</span>
+                  <span className="max-w-[100px] truncate">{user?.fullName || t('nav.myAccount')}</span>
                 </Link>
 
                 <button
                   type="button"
                   disabled={loggingOut}
                   onClick={handleSignOut}
-                  title="تسجيل الخروج"
+                  title={t('nav.signOut')}
                   className="p-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 transition cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
@@ -423,43 +470,45 @@ export default function Navbar() {
             ) : (
               <Link
                 href="/login"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:opacity-95 text-slate-950 text-xs font-black shadow-lg shadow-cyan-500/20 transition"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:opacity-95 text-slate-950 text-xs font-black shadow-lg shadow-cyan-500/20 transition"
               >
                 <LogIn className="w-3.5 h-3.5" />
-                <span>دخول / تسجيل</span>
+                <span>{t('nav.loginRegister')}</span>
               </Link>
             )}
           </div>
 
-          <div className="flex lg:hidden items-center gap-2">
+          <div className="flex lg:hidden items-center gap-1.5">
+            <LanguageSwitcher compact />
+
             {isLoggedIn ? (
               <Link
                 href={isAdmin ? '/admin' : '/account'}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/90 border border-cyan-400/35 text-xs font-extrabold text-cyan-200"
+                className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-900/90 border border-cyan-400/35 text-xs font-extrabold text-cyan-200"
               >
                 <span className="w-5 h-5 rounded-md bg-gradient-to-br from-cyan-400 to-teal-400 text-slate-950 font-black text-[10px] flex items-center justify-center">
                   {userInitials}
                 </span>
-                <span className="max-w-[76px] truncate">
-                  {isAdmin ? 'الإدارة' : user?.fullName?.split(' ')[0] || 'حسابي'}
+                <span className="max-w-[64px] truncate">
+                  {isAdmin ? t('nav.adminTabShort') : user?.fullName?.split(' ')[0] || t('nav.myAccount')}
                 </span>
               </Link>
             ) : (
               <Link
                 href="/login"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-l from-cyan-400 to-teal-400 text-slate-950 text-xs font-black shadow-md shadow-cyan-500/20"
+                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-gradient-to-l from-cyan-400 to-teal-400 text-slate-950 text-[11px] font-black shadow-md shadow-cyan-500/20"
               >
                 <LogIn className="w-3.5 h-3.5" />
-                <span>دخول / تسجيل</span>
+                <span>{t('nav.signIn')}</span>
               </Link>
             )}
 
             <button
               type="button"
-              aria-label={mobileMenuOpen ? 'إغلاق القائمة الرئيسية' : 'فتح القائمة الرئيسية'}
+              aria-label={mobileMenuOpen ? t('nav.close') : t('nav.menu')}
               aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className={`relative h-10 px-3 rounded-xl border flex items-center gap-2 transition-all duration-300 cursor-pointer ${
+              className={`relative h-10 px-2.5 rounded-xl border flex items-center gap-1.5 transition-all duration-300 cursor-pointer ${
                 mobileMenuOpen
                   ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200 shadow-[0_0_20px_rgba(34,211,238,0.25)]'
                   : 'bg-[#0b1324]/95 hover:bg-slate-800/90 border-white/15 hover:border-cyan-400/45 text-white'
@@ -483,7 +532,7 @@ export default function Navbar() {
                 />
               </div>
               <span className="text-[11px] font-black tracking-tight">
-                {mobileMenuOpen ? 'إغلاق' : 'القائمة'}
+                {mobileMenuOpen ? t('nav.close') : t('nav.menu')}
               </span>
             </button>
           </div>
@@ -491,7 +540,7 @@ export default function Navbar() {
       </header>
 
       <div
-        dir="rtl"
+        dir={dir}
         className={`fixed inset-0 z-[100] lg:hidden transition-all duration-300 ${
           mobileMenuOpen ? 'pointer-events-auto visible' : 'pointer-events-none invisible'
         }`}
@@ -504,8 +553,14 @@ export default function Navbar() {
         />
 
         <aside
-          className={`relative mr-auto h-full w-full sm:max-w-md bg-gradient-to-b from-[#091122] via-[#060b16] to-[#04070e] border-r border-cyan-400/25 shadow-[0_0_80px_rgba(0,0,0,0.9)] flex flex-col transition-transform duration-300 ease-out ${
-            mobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
+          className={`relative ${
+            isRTL ? 'mr-auto border-r' : 'ml-auto border-l'
+          } h-full w-full sm:max-w-md bg-gradient-to-b from-[#091122] via-[#060b16] to-[#04070e] border-cyan-400/25 shadow-[0_0_80px_rgba(0,0,0,0.9)] flex flex-col transition-transform duration-300 ease-out ${
+            mobileMenuOpen
+              ? 'translate-x-0'
+              : isRTL
+                ? 'translate-x-full'
+                : '-translate-x-full'
           }`}
         >
           <div className="px-5 py-4 bg-[#05080f]/95 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
@@ -516,7 +571,7 @@ export default function Navbar() {
             >
               <BrandLogo sizeClass="w-10 h-10" />
               <div>
-                <div className="text-sm font-black text-white">صيدليتي الذكية</div>
+                <div className="text-sm font-black text-white">{t('brand.name')}</div>
                 <div
                   dir="ltr"
                   className="text-[9px] font-black tracking-[0.18em] text-cyan-400 uppercase"
@@ -535,7 +590,7 @@ export default function Navbar() {
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                aria-label="إغلاق"
+                aria-label={t('nav.close')}
                 className="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -544,6 +599,15 @@ export default function Navbar() {
           </div>
 
           <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
+            {/* اختيار اللغة داخل القائمة الجانبية */}
+            <div className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-white/[0.03] border border-white/10">
+              <span className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-300">
+                <Globe className="w-4 h-4 text-cyan-400" />
+                <span>{t('nav.language')}</span>
+              </span>
+              <LanguageSwitcher />
+            </div>
+
             {isLoggedIn ? (
               <div className="rounded-3xl bg-gradient-to-br from-cyan-500/15 via-slate-900/90 to-teal-500/10 border border-cyan-400/35 p-4 space-y-3.5 shadow-xl">
                 <div className="flex items-center justify-between gap-3">
@@ -553,7 +617,7 @@ export default function Navbar() {
                     </div>
                     <div className="min-w-0">
                       <div className="text-sm font-black text-white truncate">
-                        {user?.fullName || 'مستخدم مسجل'}
+                        {user?.fullName || t('nav.registeredUser')}
                       </div>
                       <div className="text-[11px] text-slate-400 truncate" dir="ltr">
                         {user?.email || ''}
@@ -583,7 +647,7 @@ export default function Navbar() {
                     className="py-2.5 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 text-xs font-extrabold text-white flex items-center justify-center gap-1.5 transition"
                   >
                     <User className="w-3.5 h-3.5 text-cyan-300" />
-                    <span>إعدادات الحساب</span>
+                    <span>{t('nav.accountSettings')}</span>
                   </Link>
 
                   <button
@@ -593,7 +657,7 @@ export default function Navbar() {
                     className="py-2.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-xs font-extrabold text-rose-200 flex items-center justify-center gap-1.5 transition cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                    <span>{loggingOut ? 'جاري الخروج...' : 'تسجيل الخروج'}</span>
+                    <span>{loggingOut ? t('nav.signingOut') : t('nav.signOut')}</span>
                   </button>
                 </div>
               </div>
@@ -604,9 +668,9 @@ export default function Navbar() {
                     <Sparkles className="w-5 h-5" />
                   </div>
                   <div className="space-y-0.5">
-                    <div className="text-sm font-black text-white">أهلاً بك في صيدليتي الذكية</div>
+                    <div className="text-sm font-black text-white">{t('nav.welcomeTitle')}</div>
                     <p className="text-[11px] text-slate-400 leading-relaxed">
-                      سجّل الدخول لإرسال وصفتك الطبية ومتابعة التوصيل الفوري في جميع الولايات.
+                      {t('nav.welcomeDesc')}
                     </p>
                   </div>
                 </div>
@@ -618,7 +682,7 @@ export default function Navbar() {
                     className="py-3 px-3 rounded-xl bg-gradient-to-l from-cyan-400 to-teal-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shadow-cyan-500/20"
                   >
                     <LogIn className="w-3.5 h-3.5" />
-                    <span>تسجيل الدخول</span>
+                    <span>{t('nav.signIn')}</span>
                   </Link>
 
                   <Link
@@ -627,21 +691,21 @@ export default function Navbar() {
                     className="py-3 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-white/10 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
                   >
                     <UserPlus className="w-3.5 h-3.5 text-cyan-300" />
-                    <span>حساب جديد</span>
+                    <span>{t('nav.newAccount')}</span>
                   </Link>
                 </div>
               </div>
             )}
 
             <div className="space-y-2">
-              <div className="text-[11px] font-black text-slate-400 px-1">أقسام المنصة</div>
+              <div className="text-[11px] font-black text-slate-400 px-1">{t('nav.sections')}</div>
               <div className="space-y-1.5">
                 {exploreLinks.map((item) => {
                   const Icon = item.icon;
                   const isActive = pathname === item.href;
                   return (
                     <Link
-                      key={item.label}
+                      key={item.href + item.label}
                       href={item.href}
                       onClick={() => setMobileMenuOpen(false)}
                       className={`flex items-center justify-between gap-3 p-3 rounded-2xl border transition ${
@@ -674,7 +738,7 @@ export default function Navbar() {
                           <div className="text-[10px] text-slate-400 truncate">{item.subtitle}</div>
                         </div>
                       </div>
-                      <ChevronLeft
+                      <ForwardChevron
                         className={`w-4 h-4 shrink-0 ${
                           isActive ? 'text-cyan-300' : 'text-slate-500'
                         }`}
@@ -689,10 +753,10 @@ export default function Navbar() {
               <div className="space-y-2 pt-2 border-t border-white/10">
                 <div className="text-[11px] font-black text-slate-400 px-1">
                   {isAdmin
-                    ? 'مركز الإشراف والرقابة'
+                    ? t('nav.portalAdmin')
                     : isCourier
-                      ? 'بوابة مندوب التوصيل'
-                      : 'الخدمات الذكية والحساب'}
+                      ? t('nav.portalCourier')
+                      : t('nav.portalPatient')}
                 </div>
                 <div className="space-y-1.5">
                   {portalLinks.map((item) => {
@@ -700,7 +764,7 @@ export default function Navbar() {
                     const isActive = pathname === item.href;
                     return (
                       <Link
-                        key={item.label}
+                        key={item.href + item.label}
                         href={item.href}
                         onClick={() => setMobileMenuOpen(false)}
                         className={`flex items-center justify-between gap-3 p-3 rounded-2xl border transition ${
@@ -722,7 +786,7 @@ export default function Navbar() {
                             </div>
                           </div>
                         </div>
-                        <ChevronLeft className="w-4 h-4 text-slate-500 shrink-0" />
+                        <ForwardChevron className="w-4 h-4 text-slate-500 shrink-0" />
                       </Link>
                     );
                   })}
@@ -732,7 +796,9 @@ export default function Navbar() {
 
             {!isAdmin && (
               <div className="space-y-2.5 pt-1">
-                <div className="text-[11px] font-black text-slate-400 px-1">إجراءات فورية</div>
+                <div className="text-[11px] font-black text-slate-400 px-1">
+                  {t('nav.quickActions')}
+                </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <Link
                     href={smartOrderHref}
@@ -749,17 +815,17 @@ export default function Navbar() {
                     <div>
                       <div className="text-xs font-black text-white">
                         {isPendingCourier
-                          ? 'حالة الاعتماد'
+                          ? t('nav.approvalStatus')
                           : isApprovedCourier
-                            ? 'لوحة الرحلات'
-                            : 'طلب دواء الآن'}
+                            ? t('nav.tripsPanel')
+                            : t('nav.orderNow')}
                       </div>
                       <div className="text-[10px] text-cyan-200/80 mt-0.5">
                         {isPendingCourier
-                          ? 'بانتظار موافقة الإدارة'
+                          ? t('nav.pendingBtn')
                           : isApprovedCourier
-                            ? 'قبول طلبات التوصيل'
-                            : 'إرفاق راشيتا أو اسم دواء'}
+                            ? t('nav.tripsSub')
+                            : t('nav.orderNowSub')}
                       </div>
                     </div>
                   </Link>
@@ -773,9 +839,9 @@ export default function Navbar() {
                       <MapPin className="w-4 h-4" />
                     </div>
                     <div>
-                      <div className="text-xs font-black text-white">صيدلية مناوبة</div>
+                      <div className="text-xs font-black text-white">{t('nav.dutyPharmacy')}</div>
                       <div className="text-[10px] text-emerald-300/85 mt-0.5">
-                        مفتوحة الآن • 81 ولاية
+                        {t('nav.dutyPharmacySub')}
                       </div>
                     </div>
                   </Link>
@@ -787,18 +853,18 @@ export default function Navbar() {
           <div className="px-5 py-3.5 bg-[#04070d] border-t border-white/10 flex items-center justify-between text-[10px] text-slate-400 shrink-0">
             <span className="inline-flex items-center gap-1.5 font-bold text-emerald-300">
               <Activity className="w-3.5 h-3.5 animate-pulse" />
-              <span>النظام متصل ويعمل بكفاءة</span>
+              <span>{t('nav.systemOnline')}</span>
             </span>
             <span className="inline-flex items-center gap-1 font-bold text-slate-400">
               <HeartPulse className="w-3.5 h-3.5 text-cyan-400" />
-              <span>81 ولاية تركية</span>
+              <span>{t('nav.provinces81')}</span>
             </span>
           </div>
         </aside>
       </div>
 
       <nav
-        dir="rtl"
+        dir={dir}
         aria-hidden={mobileMenuOpen}
         className={`lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#060b16]/92 backdrop-blur-2xl border-t border-white/10 px-2 py-1.5 shadow-[0_-10px_30px_rgba(0,0,0,0.65)] transition-all duration-300 ${
           mobileMenuOpen
@@ -808,28 +874,28 @@ export default function Navbar() {
       >
         <div className="grid grid-cols-4 gap-1 max-w-md mx-auto">
           {[
-            { href: homeHref, label: 'الرئيسية', icon: Home },
-            { href: '/pharmacies', label: 'الصيدليات', icon: Building2 },
+            { href: homeHref, label: t('nav.home'), icon: Home },
+            { href: '/pharmacies', label: t('nav.pharmaciesShort'), icon: Building2 },
             {
               href: smartOrderHref,
               label: isAdmin
-                ? 'الإدارة'
+                ? t('nav.adminTabShort')
                 : isPendingCourier
-                  ? 'حسابي'
+                  ? t('nav.myAccount')
                   : isApprovedCourier
-                    ? 'الرحلات'
-                    : 'طلب دواء',
+                    ? t('nav.tripsTab')
+                    : t('nav.orderMedicine'),
               icon: isAdmin ? ShieldCheck : Pill,
               overrideHref: isAdmin ? '/admin' : smartOrderHref,
             },
-            { href: '/services', label: 'خدماتنا', icon: Layers },
+            { href: '/services', label: t('nav.servicesShort'), icon: Layers },
           ].map((tab) => {
             const targetHref = tab.overrideHref || tab.href;
             const Icon = tab.icon;
             const isActive = pathname === targetHref;
             return (
               <Link
-                key={tab.label}
+                key={targetHref + tab.label}
                 href={targetHref}
                 className={`flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-2xl transition ${
                   isActive

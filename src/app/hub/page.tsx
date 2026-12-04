@@ -7,6 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   Award,
   Ban,
   Building2,
@@ -24,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useUserRole } from '@/lib/useUserRole';
 import { CourierVerifiedBadge } from '@/components/CourierRatingSystem';
+import { useLanguage } from '@/context/LanguageContext';
 
 // عدد الأيام قبل انتهاء الاشتراك لإظهار زر التنبيه بالتجديد
 const RENEWAL_WARNING_DAYS = 3;
@@ -373,6 +375,7 @@ function Transparent3DAsset({
 export default function HomeWelcomePage() {
   const supabase = useMemo(() => getSingletonSupabase(), []);
   const { user, role, loading } = useUserRole();
+  const { dir, isRTL, t } = useLanguage();
 
   const normalizedRole = String(role || 'guest').toLowerCase();
   const isLoggedIn = !loading && Boolean(user) && normalizedRole !== 'guest';
@@ -575,23 +578,23 @@ export default function HomeWelcomePage() {
   }, [loading, user, loadLiveStats]);
 
   const heroBoxTitle = isAdmin
-    ? 'مرحباً بك في لوحة الإدارة'
+    ? t('hub.heroAdmin')
     : isCourier
       ? isApprovedCourier
-        ? 'مرحباً بك في لوحة التوصيل'
-        : 'طلب الانضمام قيد المراجعة'
-      : 'مرحباً بك في صيدليتي الذكية';
+        ? t('hub.heroCourierApproved')
+        : t('hub.heroCourierPending')
+      : t('hub.heroPatient');
 
   const divisionTitle = isAdmin
-    ? 'غرفة القيادة والاعتماد المركزي'
+    ? t('hub.divAdmin')
     : isCourier
       ? isApprovedCourier
-        ? 'فيلق الاستجابة اللوجستية الطبية'
-        : 'بانتظار تدقيق الوثائق واعتماد الإدارة'
-      : 'منظومة الرعاية والتوصيل الدوائي';
+        ? t('hub.divCourierApproved')
+        : t('hub.divCourierPending')
+      : t('hub.divPatient');
 
   const userCity = (user as unknown as { city?: string })?.city || 'Bursa';
-  const displayName = user?.fullName || 'زائرنا الكريم';
+  const displayName = user?.fullName || t('hub.guestName');
 
   const requestsHref = !isLoggedIn
     ? `/login?redirectTo=${encodeURIComponent('/requests')}`
@@ -605,8 +608,10 @@ export default function HomeWelcomePage() {
       ? '/account'
       : '/messages';
 
+  const ForwardArrow = isRTL ? ArrowLeft : ArrowRight;
+
   return (
-    <div dir="rtl" className="space-y-12 pb-12">
+    <div dir={dir} className="space-y-12 pb-12">
       <style>{`
         @keyframes spFloatSlow {
           0%, 100% {
@@ -704,7 +709,7 @@ export default function HomeWelcomePage() {
               <span className="w-7 h-7 rounded-full bg-gradient-to-br from-cyan-400/25 to-emerald-400/20 border border-cyan-400/45 flex items-center justify-center text-cyan-300 shadow-sm">
                 <Pill className="w-3.5 h-3.5" />
               </span>
-              <span>صيدليتي الذكية</span>
+              <span>{t('brand.name')}</span>
               <span className="text-cyan-400/60">|</span>
               <span
                 dir="ltr"
@@ -718,19 +723,19 @@ export default function HomeWelcomePage() {
               {isLoggedIn ? (
                 isApprovedCourier && user ? (
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <span>أهلاً بك مجدداً،</span>
+                    <span>{t('hub.welcomeBack')}</span>
                     <CourierVerifiedBadge courierId={user.id} courierName={displayName} />
                   </div>
                 ) : (
                   <>
-                    <span>أهلاً بك مجدداً، </span>
+                    <span>{t('hub.welcomeBack')} </span>
                     <span className="text-cyan-300">{displayName}</span>
                   </>
                 )
               ) : (
                 <>
-                  <span>أهلاً بك في </span>
-                  <span className="text-cyan-300">منظومة الدواء الذكية</span>
+                  <span>{t('hub.welcomeTo')} </span>
+                  <span className="text-cyan-300">{t('hub.smartSystem')}</span>
                 </>
               )}
             </div>
@@ -747,24 +752,24 @@ export default function HomeWelcomePage() {
                   approvalStatus === 'rejected' ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/45 text-rose-300 text-[11px] font-black">
                       <Ban className="w-3.5 h-3.5" />
-                      <span>مرفوض / موقوف</span>
+                      <span>{t('hub.statusRejected')}</span>
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/45 text-amber-200 text-[11px] font-black">
                       <Hourglass className="w-3.5 h-3.5 animate-pulse" />
-                      <span>بانتظار موافقة الإدارة</span>
+                      <span>{t('hub.statusPending')}</span>
                     </span>
                   )
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[11px] font-black">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>حساب معتمد</span>
+                    <span>{t('hub.statusVerified')}</span>
                   </span>
                 )
               ) : (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/45 text-cyan-200 text-[11px] font-black">
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>متاح على مدار الساعة 24/7</span>
+                  <span>{t('hub.status247')}</span>
                 </span>
               )}
 
@@ -774,23 +779,25 @@ export default function HomeWelcomePage() {
                   className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-[11px] font-black transition"
                 >
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  <span>قيّم مندوب التوصيل</span>
+                  <span>{t('hub.rateCourier')}</span>
                 </Link>
               )}
             </div>
 
             <p className="text-xs sm:text-sm text-slate-300/90 leading-relaxed max-w-xl">
               {isPendingCourier
-                ? 'طلب انضمامك كمندوب توصيل قيد المراجعة والتدقيق من قبل إدارة المنصة. ستُفتح لك لوحة التوصيل وتبدأ فترتك التجريبية المجانية فور اعتماد حسابك.'
+                ? t('hub.descPending')
                 : isCourier || isAdmin
-                  ? 'أنت حلقة الوصل الإنسانية بين الصيدلية والمريض؛ ما توصله اليوم هو طمأنينة لأسرة تنتظرك، ونعتز بأمانتك والتزامك بعدم استغلال حاجة أي مريض.'
-                  : 'نربطك بأقرب صيدلية مناوبة مفتوحة وبمندوبي التوصيل المعتمدين في ولايتك لضمان وصول دوائك بسرعة وأمان تام.'}
+                  ? t('hub.descCourier')
+                  : t('hub.descPatient')}
             </p>
 
             <div className="w-full max-w-md grid grid-cols-2 gap-3 pt-1">
               <div className="rounded-2xl bg-[#091322]/90 border border-white/10 hover:border-emerald-400/35 px-4 py-3 flex flex-col justify-between transition">
                 <span className="text-xs font-extrabold text-slate-300">
-                  {isCourier || isAdmin ? 'المهام المنجزة' : 'طلباتي المكتملة'}
+                  {isCourier || isAdmin
+                    ? t('hub.statCompletedCourier')
+                    : t('hub.statCompletedPatient')}
                 </span>
                 <span className="text-2xl sm:text-3xl font-black text-white mt-1">
                   {completedCount}
@@ -803,13 +810,13 @@ export default function HomeWelcomePage() {
               >
                 <span className="text-xs font-extrabold text-slate-300">
                   {isPendingCourier
-                    ? 'حالة الاعتماد'
+                    ? t('hub.statPendingTitle')
                     : isCourier || isAdmin
-                      ? 'الطلبات متاحة'
-                      : 'طلبات قيد المتابعة'}
+                      ? t('hub.statAvailableCourier')
+                      : t('hub.statAvailablePatient')}
                 </span>
                 <span className="text-2xl sm:text-3xl font-black text-cyan-300 mt-1">
-                  {isPendingCourier ? 'قيد المراجعة' : availableCount}
+                  {isPendingCourier ? t('hub.statPendingValue') : availableCount}
                 </span>
               </Link>
             </div>
@@ -825,7 +832,7 @@ export default function HomeWelcomePage() {
             >
               <Transparent3DAsset
                 src="/hero-3d.jpg"
-                alt="منظومة التوصيل الدوائي الذكي ثلاثية الأبعاد"
+                alt={t('brand.name')}
                 className="w-full max-w-[400px] h-64 sm:h-72"
                 imgClassName="w-full h-full object-contain scale-[1.06]"
                 floatClassName="sp-float-slow"
@@ -851,12 +858,12 @@ export default function HomeWelcomePage() {
             offset={deliveryParallax.offset}
             depth={7}
             tilt={3}
-            className="absolute -top-12 left-3 w-36 h-24 pointer-events-none z-20"
+            className={`absolute -top-12 ${isRTL ? 'left-3' : 'right-3'} w-36 h-24 pointer-events-none z-20`}
           >
             <Transparent3DAsset
               src="/float-drone-3d.jpg"
               fallbackSrc="/card-delivery-3d.jpg"
-              alt="درون التوصيل الطبي"
+              alt={t('hub.card1TitleCourier')}
               className="w-full h-full"
               imgClassName="w-full h-full object-contain group-hover:scale-[1.02]"
               floatClassName="sp-drone-hover"
@@ -871,18 +878,18 @@ export default function HomeWelcomePage() {
 
             <h2 className="text-lg sm:text-xl font-black text-white pt-1">
               {isPendingCourier
-                ? 'متابعة حالة طلب الانضمام'
+                ? t('hub.card1TitlePending')
                 : isCourier || isAdmin
-                  ? 'طلبات التوصيل المتاحة'
-                  : 'طلب توصيل دواء الآن'}
+                  ? t('hub.card1TitleCourier')
+                  : t('hub.card1TitlePatient')}
             </h2>
 
             <p className="text-xs text-slate-300/85 leading-relaxed min-h-[38px]">
               {isPendingCourier
-                ? 'حسابك قيد التدقيق الإداري؛ ستُفتح لك لوحة الطلبات فور موافقة الإدارة.'
+                ? t('hub.card1DescPending')
                 : isCourier || isAdmin
-                  ? 'تصفح طلبات الأدوية في ولايتك واقبل المهام القريبة من موقعك.'
-                  : 'أرسل اسم الدواء أو رمز الوصفة الإلكترونية E-Reçete ليصلك بأسرع وقت.'}
+                  ? t('hub.card1DescCourier')
+                  : t('hub.card1DescPatient')}
             </p>
           </div>
 
@@ -894,7 +901,7 @@ export default function HomeWelcomePage() {
           >
             <Transparent3DAsset
               src="/card-delivery-3d.jpg"
-              alt="توصيل الأدوية بالدرون والخريطة الذكية"
+              alt={t('hub.card1TitlePatient')}
               className="w-full h-44 sm:h-48"
               imgClassName="w-full h-full object-contain group-hover:scale-[1.02]"
               floatClassName="sp-float-slow"
@@ -903,9 +910,13 @@ export default function HomeWelcomePage() {
           </ParallaxDepthLayer>
 
           <div className="relative z-10 pt-1">
-            <span className="inline-flex items-center gap-1.5 text-xs font-black text-cyan-300 group-hover:translate-x-[-3px] transition-transform">
-              <span>{isPendingCourier ? 'الانتقال لصفحة الحساب' : 'فتح لوحة الطلبات'}</span>
-              <ArrowLeft className="w-4 h-4" />
+            <span
+              className={`inline-flex items-center gap-1.5 text-xs font-black text-cyan-300 transition-transform ${
+                isRTL ? 'group-hover:translate-x-[-3px]' : 'group-hover:translate-x-[3px]'
+              }`}
+            >
+              <span>{isPendingCourier ? t('hub.card1CtaPending') : t('hub.card1CtaOpen')}</span>
+              <ForwardArrow className="w-4 h-4" />
             </span>
           </div>
         </Link>
@@ -920,12 +931,12 @@ export default function HomeWelcomePage() {
             offset={chatParallax.offset}
             depth={7}
             tilt={3}
-            className="absolute -top-12 left-4 w-36 h-24 pointer-events-none z-20"
+            className={`absolute -top-12 ${isRTL ? 'left-4' : 'right-4'} w-36 h-24 pointer-events-none z-20`}
           >
             <Transparent3DAsset
               src="/float-chat-3d.jpg"
               fallbackSrc="/card-chat-3d.jpg"
-              alt="فقاعات المحادثة المشفرة"
+              alt={t('hub.card2Title')}
               className="w-full h-full"
               imgClassName="w-full h-full object-contain group-hover:scale-[1.02]"
               floatClassName="sp-float-alt"
@@ -938,10 +949,10 @@ export default function HomeWelcomePage() {
               <MessageSquare className="w-5 h-5" />
             </div>
 
-            <h2 className="text-lg sm:text-xl font-black text-white pt-1">المحادثات المباشرة</h2>
+            <h2 className="text-lg sm:text-xl font-black text-white pt-1">{t('hub.card2Title')}</h2>
 
             <p className="text-xs text-slate-300/85 leading-relaxed min-h-[38px]">
-              تواصل مباشرة لتأكيد الوصفة الطبية وتحديد نقطة التسليم بدقة وأمان.
+              {t('hub.card2Desc')}
             </p>
           </div>
 
@@ -953,7 +964,7 @@ export default function HomeWelcomePage() {
           >
             <Transparent3DAsset
               src="/card-chat-3d.jpg"
-              alt="المحادثات المباشرة المشفرة"
+              alt={t('hub.card2Title')}
               className="w-full h-44 sm:h-48"
               imgClassName="w-full h-full object-contain group-hover:scale-[1.02]"
               floatClassName="sp-float-slow"
@@ -962,9 +973,13 @@ export default function HomeWelcomePage() {
           </ParallaxDepthLayer>
 
           <div className="relative z-10 pt-1">
-            <span className="inline-flex items-center gap-1.5 text-xs font-black text-teal-300 group-hover:translate-x-[-3px] transition-transform">
-              <span>فتح المحادثات</span>
-              <ArrowLeft className="w-4 h-4" />
+            <span
+              className={`inline-flex items-center gap-1.5 text-xs font-black text-teal-300 transition-transform ${
+                isRTL ? 'group-hover:translate-x-[-3px]' : 'group-hover:translate-x-[3px]'
+              }`}
+            >
+              <span>{t('hub.card2Cta')}</span>
+              <ForwardArrow className="w-4 h-4" />
             </span>
           </div>
         </Link>
@@ -980,12 +995,10 @@ export default function HomeWelcomePage() {
               <Building2 className="w-5 h-5" />
             </div>
 
-            <h2 className="text-lg sm:text-xl font-black text-white pt-1">
-              الصيدليات المناوبة المفتوحة
-            </h2>
+            <h2 className="text-lg sm:text-xl font-black text-white pt-1">{t('hub.card3Title')}</h2>
 
             <p className="text-xs text-slate-300/85 leading-relaxed min-h-[38px]">
-              حدد أقرب صيدلية مناوبة مفتوحة الآن في 81 ولاية تركية لصرف الوصفة دون تأخير.
+              {t('hub.card3Desc')}
             </p>
           </div>
 
@@ -997,7 +1010,7 @@ export default function HomeWelcomePage() {
           >
             <Transparent3DAsset
               src="/card-pharmacy-3d.jpg"
-              alt="الصيدليات المناوبة المفتوحة 24/7"
+              alt={t('hub.card3Title')}
               className="w-full h-44 sm:h-48"
               imgClassName="w-full h-full object-contain group-hover:scale-[1.02]"
               floatClassName="sp-float-alt"
@@ -1006,9 +1019,13 @@ export default function HomeWelcomePage() {
           </ParallaxDepthLayer>
 
           <div className="relative z-10 pt-1">
-            <span className="inline-flex items-center gap-1.5 text-xs font-black text-emerald-300 group-hover:translate-x-[-3px] transition-transform">
-              <span>خريطة الصيدليات</span>
-              <ArrowLeft className="w-4 h-4" />
+            <span
+              className={`inline-flex items-center gap-1.5 text-xs font-black text-emerald-300 transition-transform ${
+                isRTL ? 'group-hover:translate-x-[-3px]' : 'group-hover:translate-x-[3px]'
+              }`}
+            >
+              <span>{t('hub.card3Cta')}</span>
+              <ForwardArrow className="w-4 h-4" />
             </span>
           </div>
         </Link>
@@ -1030,7 +1047,7 @@ export default function HomeWelcomePage() {
         >
           <Transparent3DAsset
             src="/pledge-heart-3d.jpg"
-            alt="الرعاية الإنسانية والأمانة"
+            alt={t('hub.pledgeTitle')}
             className="w-full h-full"
             imgClassName="w-full h-full object-contain"
             floatClassName="sp-float-slow"
@@ -1040,13 +1057,9 @@ export default function HomeWelcomePage() {
 
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
           <div>
-            <h2 className="text-lg sm:text-xl font-black text-white">
-              ميثاق الأمانة وعدم الاستغلال
-            </h2>
+            <h2 className="text-lg sm:text-xl font-black text-white">{t('hub.pledgeTitle')}</h2>
             <p className="text-xs text-slate-400 mt-1">
-              {isLoggedIn && isCourier
-                ? 'التزامك بالعدل والأمانة يحفظ كرامة المريض ويمنحك أولوية الطلبات ومزايا التميز.'
-                : 'معايير الجودة والأمانة التي يلتزم بها مندوبو التوصيل المعتمدون لخدمتكم.'}
+              {isLoggedIn && isCourier ? t('hub.pledgeSubCourier') : t('hub.pledgeSubPatient')}
             </p>
           </div>
 
@@ -1064,14 +1077,17 @@ export default function HomeWelcomePage() {
                   <AlertTriangle className="w-4 h-4 text-rose-300" />
                   <span>
                     {subscriptionAlertState.daysLeft === 1
-                      ? 'تنبيه: اشتراكك ينتهي اليوم — جدّد الاشتراك الآن'
-                      : `تنبيه: اشتراكك ينتهي خلال ${subscriptionAlertState.daysLeft} أيام — جدّد الاشتراك الآن`}
+                      ? t('hub.subExpiringToday')
+                      : t('hub.subExpiringDays').replace(
+                          '{days}',
+                          String(subscriptionAlertState.daysLeft)
+                        )}
                   </span>
                 </>
               ) : (
                 <>
                   <ShieldCheck className="w-4 h-4 text-amber-300" />
-                  <span>تأكيد تعهد الأمانة وتفعيل الاشتراك</span>
+                  <span>{t('hub.subConfirmPledge')}</span>
                 </>
               )}
             </Link>
@@ -1082,51 +1098,45 @@ export default function HomeWelcomePage() {
           <div className="group flex items-center gap-3.5 rounded-2xl bg-white/[0.02] border border-white/[0.06] hover:border-cyan-400/35 p-4 transition">
             <Transparent3DAsset
               src="/pledge-scale-3d.jpg"
-              alt="الالتزام بالتسعيرة الرسمية"
+              alt={t('hub.pledge1Title')}
               className="w-16 h-16 shrink-0"
               imgClassName="w-full h-full object-contain group-hover:scale-[1.04]"
               floatClassName="sp-float-alt"
               fallbackIcon={Scale}
             />
             <div className="space-y-1 min-w-0">
-              <h3 className="text-sm font-black text-white">الالتزام بالتسعيرة الرسمية</h3>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                توصيل الدواء بالأجرة المعتمدة دون أي زيادة أو استغلال لحاجة المرضى.
-              </p>
+              <h3 className="text-sm font-black text-white">{t('hub.pledge1Title')}</h3>
+              <p className="text-xs text-slate-400 leading-relaxed">{t('hub.pledge1Desc')}</p>
             </div>
           </div>
 
           <div className="group flex items-center gap-3.5 rounded-2xl bg-white/[0.02] border border-white/[0.06] hover:border-teal-400/35 p-4 transition">
             <Transparent3DAsset
               src="/pledge-heart-3d.jpg"
-              alt="أولوية الحالات الإنسانية"
+              alt={t('hub.pledge2Title')}
               className="w-16 h-16 shrink-0"
               imgClassName="w-full h-full object-contain group-hover:scale-[1.04]"
               floatClassName="sp-float-slow"
               fallbackIcon={HeartHandshake}
             />
             <div className="space-y-1 min-w-0">
-              <h3 className="text-sm font-black text-white">أولوية الحالات الإنسانية</h3>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                الاستجابة السريعة لكبار السن والحالات الطارئة وحفظ خصوصية المريض.
-              </p>
+              <h3 className="text-sm font-black text-white">{t('hub.pledge2Title')}</h3>
+              <p className="text-xs text-slate-400 leading-relaxed">{t('hub.pledge2Desc')}</p>
             </div>
           </div>
 
           <div className="group flex items-center gap-3.5 rounded-2xl bg-white/[0.02] border border-white/[0.06] hover:border-amber-400/35 p-4 transition">
             <Transparent3DAsset
               src="/pledge-medal-3d.jpg"
-              alt="حوافز النزاهة والتميز"
+              alt={t('hub.pledge3Title')}
               className="w-16 h-16 shrink-0"
               imgClassName="w-full h-full object-contain group-hover:scale-[1.04]"
               floatClassName="sp-float-alt"
               fallbackIcon={Award}
             />
             <div className="space-y-1 min-w-0">
-              <h3 className="text-sm font-black text-white">حوافز النزاهة والتميز</h3>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                أولوية استلام الطلبات القريبة وشارة المندوب الموثوق لأصحاب السجل النظيف.
-              </p>
+              <h3 className="text-sm font-black text-white">{t('hub.pledge3Title')}</h3>
+              <p className="text-xs text-slate-400 leading-relaxed">{t('hub.pledge3Desc')}</p>
             </div>
           </div>
         </div>

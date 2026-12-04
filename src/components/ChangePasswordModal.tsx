@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Hash,
 } from 'lucide-react';
+import { useLanguage } from '@/context/LanguageContext';
 
 interface ChangePasswordModalProps {
   isOpen: boolean;
@@ -43,6 +44,7 @@ export default function ChangePasswordModal({
   userEmail = '',
   onSuccess,
 }: ChangePasswordModalProps) {
+  const { t, dir, isRTL } = useLanguage();
   const supabase = useMemo(() => getBrowserSupabase(), []);
 
   const [step, setStep] = useState<ModalStep>('change');
@@ -107,23 +109,23 @@ export default function ChangePasswordModal({
     setInfoMsg(null);
 
     if (!oldPassword.trim()) {
-      setErrorMsg('يرجى إدخال كلمة المرور القديمة الحالية.');
+      setErrorMsg(t('pwdModal.errOldRequired'));
       return;
     }
     if (newPassword.length < 6) {
-      setErrorMsg('يجب أن تتكون كلمة المرور الجديدة من 6 أحرف أو أرقام على الأقل.');
+      setErrorMsg(t('pwdModal.errNewMinLength'));
       return;
     }
     if (newPassword !== confirmPassword) {
-      setErrorMsg('كلمة المرور الجديدة وتأكيدها غير متطابقتين.');
+      setErrorMsg(t('pwdModal.errMismatch'));
       return;
     }
     if (oldPassword === newPassword) {
-      setErrorMsg('كلمة المرور الجديدة يجب أن تختلف عن كلمة المرور القديمة.');
+      setErrorMsg(t('pwdModal.errSameAsOld'));
       return;
     }
     if (!userEmail) {
-      setErrorMsg('لا يوجد بريد إلكتروني مرتبط بهذا الحساب.');
+      setErrorMsg(t('pwdModal.errNoEmailLinked'));
       return;
     }
 
@@ -135,9 +137,7 @@ export default function ChangePasswordModal({
       });
 
       if (signInError) {
-        setErrorMsg(
-          'كلمة المرور القديمة غير صحيحة. تأكد منها أو اضغط على «نسيت كلمة المرور؟».'
-        );
+        setErrorMsg(t('pwdModal.errOldIncorrect'));
         return;
       }
 
@@ -146,11 +146,11 @@ export default function ChangePasswordModal({
       });
 
       if (updateError) {
-        setErrorMsg(`تعذر تحديث كلمة المرور: ${updateError.message}`);
+        setErrorMsg(t('pwdModal.errUpdateFailed', { message: updateError.message }));
         return;
       }
 
-      onSuccess?.('تم تغيير كلمة المرور بنجاح.');
+      onSuccess?.(t('pwdModal.successChanged'));
       onClose();
     } finally {
       setLoading(false);
@@ -162,7 +162,7 @@ export default function ChangePasswordModal({
     setInfoMsg(null);
 
     if (!userEmail) {
-      setErrorMsg('لا يوجد بريد إلكتروني مسجل في حسابك.');
+      setErrorMsg(t('pwdModal.errNoEmailRegistered'));
       return;
     }
 
@@ -176,11 +176,11 @@ export default function ChangePasswordModal({
 
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || 'تعذر إرسال رمز التحقق.');
+        setErrorMsg(data.error || t('pwdModal.errSendCodeFailed'));
         return;
       }
 
-      setInfoMsg(`تم إرسال رمز التحقق من صيدليتي الذكية إلى: ${userEmail}`);
+      setInfoMsg(t('pwdModal.infoCodeSent', { email: userEmail }));
       setOtpCode('');
       setShowNew(false);
       setShowConfirm(false);
@@ -198,15 +198,15 @@ export default function ChangePasswordModal({
 
     const cleanCode = otpCode.trim();
     if (cleanCode.length !== 6) {
-      setErrorMsg('يرجى إدخال رمز التحقق المكوّن من 6 أرقام.');
+      setErrorMsg(t('pwdModal.errCodeLength'));
       return;
     }
     if (resetNewPassword.length < 6) {
-      setErrorMsg('يجب أن تتكون كلمة المرور الجديدة من 6 أحرف أو أرقام على الأقل.');
+      setErrorMsg(t('pwdModal.errNewMinLength'));
       return;
     }
     if (resetNewPassword !== resetConfirmPassword) {
-      setErrorMsg('كلمة المرور الجديدة وتأكيدها غير متطابقتين.');
+      setErrorMsg(t('pwdModal.errMismatch'));
       return;
     }
 
@@ -224,20 +224,23 @@ export default function ChangePasswordModal({
 
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || 'تعذر التحقق من الرمز.');
+        setErrorMsg(data.error || t('pwdModal.errVerifyFailed'));
         return;
       }
 
-      onSuccess?.('تم التحقق وتعيين كلمة المرور الجديدة بنجاح.');
+      onSuccess?.(t('pwdModal.successReset'));
       onClose();
     } finally {
       setLoading(false);
     }
   }
 
+  const leadingIconPos = isRTL ? 'right-3.5' : 'left-3.5';
+  const trailingBtnPos = isRTL ? 'left-3.5' : 'right-3.5';
+
   return (
     <div
-      dir="rtl"
+      dir={dir}
       onClick={() => !loading && onClose()}
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
     >
@@ -249,19 +252,19 @@ export default function ChangePasswordModal({
 
         <div className="flex items-center justify-between border-b border-white/10 pb-4">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 flex items-center justify-center shrink-0">
               <KeyRound className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-base sm:text-lg font-black text-white">
-                {step === 'change' && 'تغيير كلمة المرور'}
-                {step === 'forgot_email' && 'استعادة كلمة المرور'}
-                {step === 'forgot_verify' && 'إدخال رمز التحقق'}
+                {step === 'change' && t('pwdModal.titleChange')}
+                {step === 'forgot_email' && t('pwdModal.titleForgotEmail')}
+                {step === 'forgot_verify' && t('pwdModal.titleForgotVerify')}
               </h3>
               <p className="text-[11px] text-slate-400 font-semibold">
-                {step === 'change' && 'أدخل كلمة المرور الحالية ثم اختر كلمة مرور جديدة'}
-                {step === 'forgot_email' && 'إرسال رمز تحقق من صيدليتي الذكية إلى بريدك'}
-                {step === 'forgot_verify' && 'أدخل الرمز المرسل لبريدك ثم عيّن كلمة مرورك الجديدة'}
+                {step === 'change' && t('pwdModal.subtitleChange')}
+                {step === 'forgot_email' && t('pwdModal.subtitleForgotEmail')}
+                {step === 'forgot_verify' && t('pwdModal.subtitleForgotVerify')}
               </p>
             </div>
           </div>
@@ -270,7 +273,7 @@ export default function ChangePasswordModal({
             type="button"
             disabled={loading}
             onClick={onClose}
-            className="w-8 h-8 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer"
+            className="w-8 h-8 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -293,9 +296,9 @@ export default function ChangePasswordModal({
         {step === 'change' && (
           <form onSubmit={handleStandardPasswordChange} className="space-y-4">
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-extrabold text-slate-300">
-                  كلمة المرور القديمة (الحالية)
+                  {t('pwdModal.oldPasswordLabel')}
                 </label>
                 <button
                   type="button"
@@ -306,22 +309,22 @@ export default function ChangePasswordModal({
                   }}
                   className="text-[11px] font-black text-cyan-300 hover:text-cyan-200 hover:underline cursor-pointer"
                 >
-                  نسيت كلمة المرور؟
+                  {t('pwdModal.forgotPasswordBtn')}
                 </button>
               </div>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                <Lock className={`w-4 h-4 text-slate-400 absolute ${leadingIconPos} top-1/2 -translate-y-1/2`} />
                 <input
                   type={showOld ? 'text' : 'password'}
                   value={oldPassword}
                   onChange={(e) => setOldPassword(e.target.value)}
-                  placeholder="أدخل كلمة المرور الحالية"
+                  placeholder={t('pwdModal.oldPasswordPlaceholder')}
                   className="w-full pr-10 pl-10 py-3 rounded-2xl bg-[#050912] border border-white/10 focus:border-cyan-400/60 text-xs sm:text-sm text-white placeholder:text-slate-500 outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowOld((v) => !v)}
-                  className="text-slate-400 hover:text-white absolute left-3.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                  className={`text-slate-400 hover:text-white absolute ${trailingBtnPos} top-1/2 -translate-y-1/2 cursor-pointer`}
                 >
                   {showOld ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -332,21 +335,21 @@ export default function ChangePasswordModal({
 
             <div className="space-y-1.5">
               <label className="text-xs font-extrabold text-slate-300 block">
-                كلمة المرور الجديدة
+                {t('pwdModal.newPasswordLabel')}
               </label>
               <div className="relative">
-                <KeyRound className="w-4 h-4 text-cyan-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                <KeyRound className={`w-4 h-4 text-cyan-400 absolute ${leadingIconPos} top-1/2 -translate-y-1/2`} />
                 <input
                   type={showNew ? 'text' : 'password'}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="6 أحرف أو أرقام على الأقل"
+                  placeholder={t('pwdModal.newPasswordPlaceholder')}
                   className="w-full pr-10 pl-10 py-3 rounded-2xl bg-[#050912] border border-white/10 focus:border-cyan-400/60 text-xs sm:text-sm text-white placeholder:text-slate-500 outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowNew((v) => !v)}
-                  className="text-slate-400 hover:text-white absolute left-3.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                  className={`text-slate-400 hover:text-white absolute ${trailingBtnPos} top-1/2 -translate-y-1/2 cursor-pointer`}
                 >
                   {showNew ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -355,21 +358,21 @@ export default function ChangePasswordModal({
 
             <div className="space-y-1.5">
               <label className="text-xs font-extrabold text-slate-300 block">
-                تأكيد كلمة المرور الجديدة
+                {t('pwdModal.confirmPasswordLabel')}
               </label>
               <div className="relative">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                <ShieldCheck className={`w-4 h-4 text-emerald-400 absolute ${leadingIconPos} top-1/2 -translate-y-1/2`} />
                 <input
                   type={showConfirm ? 'text' : 'password'}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="أعد كتابة كلمة المرور الجديدة"
+                  placeholder={t('pwdModal.confirmPasswordPlaceholder')}
                   className="w-full pr-10 pl-10 py-3 rounded-2xl bg-[#050912] border border-white/10 focus:border-cyan-400/60 text-xs sm:text-sm text-white placeholder:text-slate-500 outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowConfirm((v) => !v)}
-                  className="text-slate-400 hover:text-white absolute left-3.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                  className={`text-slate-400 hover:text-white absolute ${trailingBtnPos} top-1/2 -translate-y-1/2 cursor-pointer`}
                 >
                   {showConfirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -380,14 +383,16 @@ export default function ChangePasswordModal({
               <button
                 type="submit"
                 disabled={loading}
-                className="flex-1 inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:brightness-105 text-slate-950 text-xs sm:text-sm font-black transition cursor-pointer disabled:opacity-50"
+                className={`flex-1 inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl ${
+                  isRTL ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                } from-cyan-400 to-teal-400 hover:brightness-105 text-slate-950 text-xs sm:text-sm font-black transition cursor-pointer disabled:opacity-50`}
               >
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
                   <CheckCircle2 className="w-4 h-4" />
                 )}
-                <span>حفظ كلمة المرور الجديدة</span>
+                <span>{t('pwdModal.saveNewPasswordBtn')}</span>
               </button>
 
               <button
@@ -396,7 +401,7 @@ export default function ChangePasswordModal({
                 onClick={onClose}
                 className="px-4 py-3.5 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 text-xs font-bold cursor-pointer"
               >
-                إلغاء
+                {t('pwdModal.cancelBtn')}
               </button>
             </div>
           </form>
@@ -405,9 +410,11 @@ export default function ChangePasswordModal({
         {step === 'forgot_email' && (
           <div className="space-y-4">
             <p className="text-xs text-slate-300 leading-relaxed">
-              سنرسل <strong className="text-cyan-300">رمز تحقق رقمي</strong> من{' '}
-              <strong className="text-white">صيدليتي الذكية</strong> إلى بريدك الإلكتروني
-              لتعيين كلمة مرور جديدة:
+              {t('pwdModal.forgotEmailDescPart1')}{' '}
+              <strong className="text-cyan-300">{t('pwdModal.forgotEmailDescHighlight1')}</strong>{' '}
+              {t('pwdModal.forgotEmailDescPart2')}{' '}
+              <strong className="text-white">{t('pwdModal.forgotEmailDescHighlight2')}</strong>{' '}
+              {t('pwdModal.forgotEmailDescPart3')}
             </p>
 
             <div className="p-4 rounded-2xl bg-[#050912] border border-cyan-400/25 flex items-center gap-3.5">
@@ -416,13 +423,15 @@ export default function ChangePasswordModal({
               </div>
               <div className="min-w-0">
                 <div className="text-[11px] font-bold text-slate-400">
-                  البريد الإلكتروني المستلم
+                  {t('pwdModal.recipientEmailLabel')}
                 </div>
                 <div
                   dir="ltr"
-                  className="text-xs sm:text-sm text-cyan-300 font-black truncate text-right mt-0.5"
+                  className={`text-xs sm:text-sm text-cyan-300 font-black truncate mt-0.5 ${
+                    isRTL ? 'text-right' : 'text-left'
+                  }`}
                 >
-                  {userEmail || 'لا يوجد بريد مسجل'}
+                  {userEmail || t('pwdModal.noRegisteredEmail')}
                 </div>
               </div>
             </div>
@@ -431,17 +440,19 @@ export default function ChangePasswordModal({
               type="button"
               disabled={loading || !userEmail}
               onClick={handleSendVerificationCode}
-              className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:brightness-105 text-slate-950 text-xs sm:text-sm font-black transition cursor-pointer disabled:opacity-50"
+              className={`w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl ${
+                isRTL ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+              } from-cyan-400 to-teal-400 hover:brightness-105 text-slate-950 text-xs sm:text-sm font-black transition cursor-pointer disabled:opacity-50`}
             >
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>جاري إرسال الرمز...</span>
+                  <span>{t('pwdModal.sendingCodeBtn')}</span>
                 </>
               ) : (
                 <>
                   <Mail className="w-4 h-4" />
-                  <span>إرسال رمز التحقق إلى البريد</span>
+                  <span>{t('pwdModal.sendCodeBtn')}</span>
                 </>
               )}
             </button>
@@ -455,8 +466,8 @@ export default function ChangePasswordModal({
               }}
               className="w-full inline-flex items-center justify-center gap-1.5 py-2 text-xs font-extrabold text-slate-400 hover:text-white transition cursor-pointer"
             >
-              <ArrowRight className="w-3.5 h-3.5" />
-              <span>العودة لإدخال كلمة المرور القديمة</span>
+              <ArrowRight className={`w-3.5 h-3.5 ${isRTL ? '' : 'rotate-180'}`} />
+              <span>{t('pwdModal.backToOldPasswordBtn')}</span>
             </button>
           </div>
         )}
@@ -464,13 +475,13 @@ export default function ChangePasswordModal({
         {step === 'forgot_verify' && (
           <form onSubmit={handleVerifyCodeAndReset} className="space-y-4">
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-extrabold text-slate-300">
-                  رمز التحقق المرسل للبريد
+                  {t('pwdModal.otpCodeLabel')}
                 </label>
                 {resendCooldown > 0 ? (
                   <span className="text-[11px] font-bold text-slate-400 tabular-nums">
-                    إعادة الإرسال خلال {resendCooldown} ث
+                    {t('pwdModal.resendCooldown', { seconds: resendCooldown })}
                   </span>
                 ) : (
                   <button
@@ -480,13 +491,13 @@ export default function ChangePasswordModal({
                     className="inline-flex items-center gap-1 text-[11px] font-black text-cyan-300 hover:underline cursor-pointer"
                   >
                     <RefreshCw className="w-3 h-3" />
-                    <span>إعادة إرسال الرمز</span>
+                    <span>{t('pwdModal.resendCodeBtn')}</span>
                   </button>
                 )}
               </div>
 
               <div className="relative">
-                <Hash className="w-4 h-4 text-cyan-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                <Hash className={`w-4 h-4 text-cyan-400 absolute ${leadingIconPos} top-1/2 -translate-y-1/2`} />
                 <input
                   ref={codeInputRef}
                   dir="ltr"
@@ -496,29 +507,31 @@ export default function ChangePasswordModal({
                   autoComplete="one-time-code"
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                  placeholder="أدخل الرمز المكون من 6 أرقام"
-                  className="w-full pr-10 pl-4 py-3.5 rounded-2xl bg-[#050912] border border-cyan-400/35 focus:border-cyan-400 text-center text-base sm:text-lg font-black tracking-[0.25em] text-cyan-300 placeholder:text-slate-500 placeholder:tracking-normal placeholder:text-xs outline-none tabular-nums"
+                  placeholder={t('pwdModal.otpCodePlaceholder')}
+                  className={`w-full ${
+                    isRTL ? 'pr-10 pl-4' : 'pl-10 pr-4'
+                  } py-3.5 rounded-2xl bg-[#050912] border border-cyan-400/35 focus:border-cyan-400 text-center text-base sm:text-lg font-black tracking-[0.25em] text-cyan-300 placeholder:text-slate-500 placeholder:tracking-normal placeholder:text-xs outline-none tabular-nums`}
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
               <label className="text-xs font-extrabold text-slate-300 block">
-                كلمة المرور الجديدة
+                {t('pwdModal.newPasswordLabel')}
               </label>
               <div className="relative">
-                <KeyRound className="w-4 h-4 text-cyan-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                <KeyRound className={`w-4 h-4 text-cyan-400 absolute ${leadingIconPos} top-1/2 -translate-y-1/2`} />
                 <input
                   type={showNew ? 'text' : 'password'}
                   value={resetNewPassword}
                   onChange={(e) => setResetNewPassword(e.target.value)}
-                  placeholder="أدخل كلمة المرور الجديدة"
+                  placeholder={t('pwdModal.enterNewPasswordPlaceholder')}
                   className="w-full pr-10 pl-10 py-3 rounded-2xl bg-[#050912] border border-white/10 focus:border-cyan-400/60 text-xs sm:text-sm text-white placeholder:text-slate-500 outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowNew((v) => !v)}
-                  className="text-slate-400 hover:text-white absolute left-3.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                  className={`text-slate-400 hover:text-white absolute ${trailingBtnPos} top-1/2 -translate-y-1/2 cursor-pointer`}
                 >
                   {showNew ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -527,21 +540,21 @@ export default function ChangePasswordModal({
 
             <div className="space-y-1.5">
               <label className="text-xs font-extrabold text-slate-300 block">
-                تأكيد كلمة المرور الجديدة
+                {t('pwdModal.confirmPasswordLabel')}
               </label>
               <div className="relative">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                <ShieldCheck className={`w-4 h-4 text-emerald-400 absolute ${leadingIconPos} top-1/2 -translate-y-1/2`} />
                 <input
                   type={showConfirm ? 'text' : 'password'}
                   value={resetConfirmPassword}
                   onChange={(e) => setResetConfirmPassword(e.target.value)}
-                  placeholder="أعد كتابة كلمة المرور الجديدة"
+                  placeholder={t('pwdModal.confirmPasswordPlaceholder')}
                   className="w-full pr-10 pl-10 py-3 rounded-2xl bg-[#050912] border border-white/10 focus:border-cyan-400/60 text-xs sm:text-sm text-white placeholder:text-slate-500 outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowConfirm((v) => !v)}
-                  className="text-slate-400 hover:text-white absolute left-3.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                  className={`text-slate-400 hover:text-white absolute ${trailingBtnPos} top-1/2 -translate-y-1/2 cursor-pointer`}
                 >
                   {showConfirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -552,14 +565,16 @@ export default function ChangePasswordModal({
               <button
                 type="submit"
                 disabled={loading}
-                className="flex-1 inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:brightness-105 text-slate-950 text-xs sm:text-sm font-black transition cursor-pointer disabled:opacity-50"
+                className={`flex-1 inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl ${
+                  isRTL ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                } from-cyan-400 to-teal-400 hover:brightness-105 text-slate-950 text-xs sm:text-sm font-black transition cursor-pointer disabled:opacity-50`}
               >
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
                   <CheckCircle2 className="w-4 h-4" />
                 )}
-                <span>تأكيد وتعيين كلمة المرور</span>
+                <span>{t('pwdModal.confirmResetBtn')}</span>
               </button>
 
               <button
@@ -572,7 +587,7 @@ export default function ChangePasswordModal({
                 }}
                 className="px-4 py-3.5 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 text-xs font-bold cursor-pointer"
               >
-                رجوع
+                {t('pwdModal.backBtn')}
               </button>
             </div>
           </form>

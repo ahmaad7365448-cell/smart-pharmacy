@@ -14,6 +14,7 @@ import {
   Sparkles,
   AlertTriangle,
 } from 'lucide-react';
+import { useLanguage } from '@/context/LanguageContext';
 
 export const SHOPIER_SUBSCRIPTION_URL =
   process.env.NEXT_PUBLIC_SHOPIER_PRODUCT_URL || 'https://www.shopier.com/sanad2026/53504496';
@@ -38,6 +39,7 @@ export default function CourierSubscriptionGate({
   onRefreshStatus,
   children,
 }: CourierSubscriptionGateProps) {
+  const { t, dir } = useLanguage();
   const [copiedField, setCopiedField] = useState<'email' | 'phone' | null>(null);
   const [checking, setChecking] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -82,17 +84,13 @@ export default function CourierSubscriptionGate({
         return;
       }
 
-      setStatusMessage(
-        data?.message ||
-          data?.error ||
-          'لم يتم رصد الدفعة بعد. تأكد من إتمام الدفع بنفس البريد أو رقم الهاتف المسجل.'
-      );
+      setStatusMessage(data?.message || data?.error || t('courSub.paymentNotDetected'));
 
       if (onRefreshStatus) {
         await onRefreshStatus();
       }
     } catch {
-      setStatusMessage('تعذر الاتصال بالخادم للتحقق من الدفع، حاول مرة أخرى.');
+      setStatusMessage(t('courSub.serverCheckError'));
     } finally {
       setChecking(false);
     }
@@ -100,40 +98,40 @@ export default function CourierSubscriptionGate({
 
   if (isExpired) {
     return (
-      <div dir="rtl" className="max-w-xl mx-auto my-8 px-4">
+      <div dir={dir} className="max-w-xl mx-auto my-8 px-4">
         <div className="bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
           <div className="flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-extrabold">
               <Lock className="w-3.5 h-3.5" />
-              <span>انتهت الفترة التجريبية المجانية</span>
+              <span>{t('courSub.trialEndedBadge')}</span>
             </span>
 
-            <span className="text-xs font-extrabold text-amber-300 bg-amber-500/10 border border-amber-500/30 px-3 py-1 rounded-full">
-              499 TL / شهرياً
+            <span
+              dir="ltr"
+              className="text-xs font-extrabold text-amber-300 bg-amber-500/10 border border-amber-500/30 px-3 py-1 rounded-full"
+            >
+              {t('courSub.monthlyPriceBadge')}
             </span>
           </div>
 
           <div className="space-y-2">
             <h2 className="text-xl sm:text-2xl font-black text-white">
-              فعّل اشتراكك الشهري لمتابعة استقبال الطلبات
+              {t('courSub.expiredTitle')}
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              انتهت فترة الـ 7 أيام المجانية لحسابك. لتفعيل حسابك لمدة{' '}
-              <strong className="text-white">30 يوماً كاملة</strong> بدون أي عمولة على التوصيل،
-              أتمم الدفع عبر <strong className="text-cyan-300">Shopier</strong> بقيمة{' '}
-              <strong className="text-amber-300">499 ليرة تركية</strong> ثم اضغط على زر التحقق أدناه.
+              {t('courSub.expiredDesc')}
             </p>
           </div>
 
           <div className="bg-[#080c14] border border-slate-800 rounded-2xl p-4 space-y-3">
             <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
               <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>استخدم نفس البريد الإلكتروني أو رقم الهاتف أدناه عند الدفع في Shopier:</span>
+              <span>{t('courSub.sameCredentialsNote')}</span>
             </div>
 
             {userEmail && (
               <div className="flex items-center justify-between gap-2 bg-slate-900/90 px-3.5 py-2.5 rounded-xl border border-slate-800 text-xs">
-                <span className="text-slate-400">البريد الإلكتروني:</span>
+                <span className="text-slate-400">{t('courSub.emailLabel')}</span>
                 <div className="flex items-center gap-2">
                   <span dir="ltr" className="font-mono font-bold text-white">
                     {userEmail}
@@ -141,8 +139,8 @@ export default function CourierSubscriptionGate({
                   <button
                     type="button"
                     onClick={() => handleCopy(userEmail, 'email')}
-                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 transition"
-                    title="نسخ البريد"
+                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 transition cursor-pointer"
+                    title={t('courSub.copyEmailTitle')}
                   >
                     {copiedField === 'email' ? (
                       <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -156,7 +154,7 @@ export default function CourierSubscriptionGate({
 
             {profile.phone && (
               <div className="flex items-center justify-between gap-2 bg-slate-900/90 px-3.5 py-2.5 rounded-xl border border-slate-800 text-xs">
-                <span className="text-slate-400">رقم الهاتف المسجل:</span>
+                <span className="text-slate-400">{t('courSub.phoneLabel')}</span>
                 <div className="flex items-center gap-2">
                   <span dir="ltr" className="font-mono font-bold text-white">
                     {profile.phone}
@@ -164,8 +162,8 @@ export default function CourierSubscriptionGate({
                   <button
                     type="button"
                     onClick={() => handleCopy(profile.phone || '', 'phone')}
-                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 transition"
-                    title="نسخ الرقم"
+                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 transition cursor-pointer"
+                    title={t('courSub.copyPhoneTitle')}
                   >
                     {copiedField === 'phone' ? (
                       <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -193,7 +191,7 @@ export default function CourierSubscriptionGate({
               className="w-full flex items-center justify-center gap-2.5 py-3.5 px-5 rounded-2xl bg-gradient-to-l from-amber-400 to-orange-400 text-slate-950 font-black text-sm shadow-lg shadow-amber-500/20 hover:opacity-95 transition"
             >
               <CreditCard className="w-5 h-5" />
-              <span>الانتقال للدفع عبر Shopier — 499 TL</span>
+              <span>{t('courSub.payShopierBtn')}</span>
               <ExternalLink className="w-4 h-4" />
             </a>
 
@@ -201,13 +199,11 @@ export default function CourierSubscriptionGate({
               type="button"
               onClick={handleRecheck}
               disabled={checking}
-              className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs font-extrabold transition disabled:opacity-60"
+              className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs font-extrabold transition disabled:opacity-60 cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${checking ? 'animate-spin' : ''}`} />
               <span>
-                {checking
-                  ? 'جاري التحقق من عملية الدفع في Shopier...'
-                  : 'أتممت الدفع — تفعيل الاشتراك الآن'}
+                {checking ? t('courSub.checkingPaymentBtn') : t('courSub.verifyPaymentBtn')}
               </span>
             </button>
           </div>
@@ -219,27 +215,28 @@ export default function CourierSubscriptionGate({
   return (
     <div className="space-y-4">
       <div
-        dir="rtl"
+        dir={dir}
         className="bg-slate-900/90 border border-cyan-500/30 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
       >
         <div className="flex items-center gap-2.5">
           {isTrial ? (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 font-extrabold">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>فترة تجريبية مجانية</span>
+              <span>{t('courSub.freeTrialBadge')}</span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-extrabold">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>اشتراك نشط</span>
+              <span>{t('courSub.activeSubBadge')}</span>
             </span>
           )}
 
           <span className="text-slate-300 font-semibold flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-cyan-400" />
             <span>
-              متبقي <strong className="text-white">{remainingDays}</strong>{' '}
-              {remainingDays === 1 ? 'يوم' : 'أيام'} (التجديد الشهري 499 TL)
+              {remainingDays === 1
+                ? t('courSub.remainingDaySingle', { days: remainingDays })
+                : t('courSub.remainingDaysPlural', { days: remainingDays })}
             </span>
           </span>
         </div>
@@ -251,7 +248,7 @@ export default function CourierSubscriptionGate({
           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold transition"
         >
           <CreditCard className="w-3.5 h-3.5" />
-          <span>{isTrial ? 'تفعيل الاشتراك (499 TL)' : 'تمديد 30 يوماً (499 TL)'}</span>
+          <span>{isTrial ? t('courSub.activateSubBtn') : t('courSub.extendSubBtn')}</span>
           <ExternalLink className="w-3 h-3" />
         </a>
       </div>

@@ -8,6 +8,7 @@ import {
   MessageSquare,
   Send,
   ArrowRight,
+  ArrowLeft,
   Search,
   MapPin,
   Navigation,
@@ -38,6 +39,7 @@ import {
   User,
   AlertTriangle,
   ChevronRight,
+  ChevronLeft,
   Volume2,
   VolumeX,
   PackageCheck,
@@ -46,6 +48,7 @@ import {
 } from 'lucide-react';
 import { useUserRole } from '@/lib/useUserRole';
 import { useOnlineUsers } from '@/components/RealtimeNotifierAndPresence';
+import { useLanguage } from '@/context/LanguageContext';
 
 const REQUEST_TABLES = ['requests', 'delivery_requests', 'medicine_requests', 'orders'] as const;
 const MESSAGE_TABLES = ['messages', 'request_messages', 'chat_messages', 'order_messages'] as const;
@@ -224,7 +227,10 @@ function isMissingRelationError(error: { message?: string; code?: string } | nul
   );
 }
 
-function normalizeThread(raw: Record<string, any>): ChatThreadItem {
+function normalizeThread(
+  raw: Record<string, any>,
+  defaultMedicineLabel: string
+): ChatThreadItem {
   let imageUrl =
     raw.prescription_image_url ||
     raw.prescription_url ||
@@ -245,7 +251,8 @@ function normalizeThread(raw: Record<string, any>): ChatThreadItem {
       raw.courier_id || raw.assigned_courier_id
         ? String(raw.courier_id || raw.assigned_courier_id)
         : null,
-    medicine_name: raw.medicine_name || raw.medication_name || raw.title || 'طلب دواء',
+    medicine_name:
+      raw.medicine_name || raw.medication_name || raw.title || defaultMedicineLabel,
     pharmacy_name: raw.pharmacy_name || '',
     city: raw.city || 'Bursa',
     district: raw.district || '',
@@ -256,7 +263,10 @@ function normalizeThread(raw: Record<string, any>): ChatThreadItem {
   };
 }
 
-function normalizeMessage(raw: Record<string, any>): ChatMessageItem {
+function normalizeMessage(
+  raw: Record<string, any>,
+  defaultLocationLabel: string
+): ChatMessageItem {
   const readAt = raw.read_at || null;
   const isRead = Boolean(raw.is_read || readAt);
   let content = String(raw.content || raw.message || raw.text || raw.body || '');
@@ -278,7 +288,7 @@ function normalizeMessage(raw: Record<string, any>): ChatMessageItem {
     location = {
       lat: parseFloat(locMatch[1]),
       lng: parseFloat(locMatch[2]),
-      label: locMatch[3] ? decodeURIComponent(locMatch[3]) : 'موقع استلام الدواء',
+      label: locMatch[3] ? decodeURIComponent(locMatch[3]) : defaultLocationLabel,
     };
     content = '';
   }
@@ -312,9 +322,9 @@ function formatSeconds(sec: number): string {
   return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
-function formatTimeOnly(iso: string): string {
+function formatTimeOnly(iso: string, locale: string): string {
   try {
-    return new Intl.DateTimeFormat('ar-EG', {
+    return new Intl.DateTimeFormat(locale || 'ar-EG', {
       hour: '2-digit',
       minute: '2-digit',
     }).format(new Date(iso));
@@ -323,7 +333,11 @@ function formatTimeOnly(iso: string): string {
   }
 }
 
-function formatDayLabel(iso: string): string {
+function formatDayLabel(
+  iso: string,
+  locale: string,
+  t: (key: string) => string
+): string {
   try {
     const d = new Date(iso);
     const now = new Date();
@@ -332,7 +346,7 @@ function formatDayLabel(iso: string): string {
       d.getMonth() === now.getMonth() &&
       d.getFullYear() === now.getFullYear();
 
-    if (isToday) return 'اليوم';
+    if (isToday) return t('msg.today');
 
     const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
@@ -341,9 +355,9 @@ function formatDayLabel(iso: string): string {
       d.getMonth() === yesterday.getMonth() &&
       d.getFullYear() === yesterday.getFullYear();
 
-    if (isYesterday) return 'أمس';
+    if (isYesterday) return t('msg.yesterday');
 
-    return new Intl.DateTimeFormat('ar-EG', {
+    return new Intl.DateTimeFormat(locale || 'ar-EG', {
       day: 'numeric',
       month: 'long',
     }).format(d);
@@ -352,29 +366,33 @@ function formatDayLabel(iso: string): string {
   }
 }
 
-function formatLastSeenWhatsApp(lastSeenIso?: string | null): string {
-  if (!lastSeenIso) return 'غير متصل حالياً';
+function formatLastSeenWhatsApp(
+  lastSeenIso: string | null | undefined,
+  locale: string,
+  t: (key: string) => string
+): string {
+  if (!lastSeenIso) return t('msg.offlineNow');
   try {
     const seenDate = new Date(lastSeenIso);
     const now = new Date();
     const diffMs = now.getTime() - seenDate.getTime();
     const diffMins = Math.floor(diffMs / 60000);
 
-    if (diffMins < 1) return 'آخر ظهور الآن';
+    if (diffMins < 1) return t('msg.lastSeenJustNow');
     if (diffMins < 60) {
-      if (diffMins === 1) return 'آخر ظهور منذ دقيقة';
-      if (diffMins === 2) return 'آخر ظهور منذ دقيقتين';
-      if (diffMins <= 10) return `آخر ظهور منذ ${diffMins} دقائق`;
-      return `آخر ظهور منذ ${diffMins} دقيقة`;
+      if (diffMins === 1) return t('msg.lastSeenOneMin');
+      if (diffMins === 2) return t('msg.lastSeenTwoMins');
+      if (diffMins <= 10) return t('msg.lastSeenFewMins').replace('{mins}', String(diffMins));
+      return t('msg.lastSeenManyMins').replace('{mins}', String(diffMins));
     }
 
-    const timeStr = formatTimeOnly(lastSeenIso);
+    const timeStr = formatTimeOnly(lastSeenIso, locale);
     const isToday =
       seenDate.getDate() === now.getDate() &&
       seenDate.getMonth() === now.getMonth() &&
       seenDate.getFullYear() === now.getFullYear();
 
-    if (isToday) return `آخر ظهور اليوم الساعة ${timeStr}`;
+    if (isToday) return t('msg.lastSeenTodayAt').replace('{time}', timeStr);
 
     const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
@@ -383,16 +401,18 @@ function formatLastSeenWhatsApp(lastSeenIso?: string | null): string {
       seenDate.getMonth() === yesterday.getMonth() &&
       seenDate.getFullYear() === yesterday.getFullYear();
 
-    if (isYesterday) return `آخر ظهور أمس الساعة ${timeStr}`;
+    if (isYesterday) return t('msg.lastSeenYesterdayAt').replace('{time}', timeStr);
 
-    const dateStr = new Intl.DateTimeFormat('ar-EG', {
+    const dateStr = new Intl.DateTimeFormat(locale || 'ar-EG', {
       day: 'numeric',
       month: 'short',
     }).format(seenDate);
 
-    return `آخر ظهور ${dateStr} الساعة ${timeStr}`;
+    return t('msg.lastSeenDateAt')
+      .replace('{date}', dateStr)
+      .replace('{time}', timeStr);
   } catch {
-    return 'غير متصل حالياً';
+    return t('msg.offlineNow');
   }
 }
 
@@ -404,6 +424,8 @@ function LocationMessageCard({
   location: LocationPayload;
   isMe: boolean;
 }) {
+  const { dir, t } = useLanguage();
+  const isRtl = dir === 'rtl';
   const [copied, setCopied] = useState(false);
   const googleMapsUrl = `https://www.google.com/maps?q=${location.lat},${location.lng}`;
   const coordsText = `${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}`;
@@ -472,11 +494,13 @@ function LocationMessageCard({
           className={`flex-1 py-2 px-3 rounded-xl text-[11px] font-black flex items-center justify-center gap-1.5 active:scale-95 transition ${
             isMe
               ? 'bg-slate-950 text-cyan-300 hover:bg-slate-900'
-              : 'bg-gradient-to-l from-cyan-400 to-teal-400 text-slate-950 hover:opacity-95'
+              : `${
+                  isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                } from-cyan-400 to-teal-400 text-slate-950 hover:opacity-95`
           }`}
         >
           <ExternalLink className="w-3.5 h-3.5" />
-          <span>فتح في خرائط جوجل</span>
+          <span>{t('msg.openInGoogleMaps')}</span>
         </a>
 
         <button
@@ -487,7 +511,7 @@ function LocationMessageCard({
               ? 'bg-slate-950/15 border-slate-950/20 text-slate-950 hover:bg-slate-950/25'
               : 'bg-slate-800 border-white/10 text-slate-300 hover:text-white'
           }`}
-          title="نسخ الإحداثيات"
+          title={t('msg.copyCoordsTitle')}
         >
           {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
         </button>
@@ -508,6 +532,8 @@ function VoiceMessagePlayer({
   durationSec?: number;
   isMe: boolean;
 }) {
+  const { dir, t } = useLanguage();
+  const isRtl = dir === 'rtl';
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -554,7 +580,7 @@ function VoiceMessagePlayer({
             ? 'bg-slate-950/15 hover:bg-slate-950/25 text-slate-950'
             : 'bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-400/35'
         }`}
-        title={playing ? 'إيقاف مؤقت' : 'تشغيل الرسالة الصوتية'}
+        title={playing ? t('msg.pauseVoice') : t('msg.playVoice')}
       >
         {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
       </button>
@@ -565,7 +591,10 @@ function VoiceMessagePlayer({
             const el = audioRef.current;
             if (!el || !totalDuration) return;
             const rect = e.currentTarget.getBoundingClientRect();
-            const ratio = Math.max(0, Math.min(1, (rect.right - e.clientX) / rect.width));
+            const rawRatio = isRtl
+              ? (rect.right - e.clientX) / rect.width
+              : (e.clientX - rect.left) / rect.width;
+            const ratio = Math.max(0, Math.min(1, rawRatio));
             el.currentTime = ratio * totalDuration;
             setCurrentTime(el.currentTime);
           }}
@@ -605,7 +634,7 @@ function VoiceMessagePlayer({
           <span>{playing ? formatSeconds(currentTime) : formatSeconds(totalDuration)}</span>
           <span className="inline-flex items-center gap-1">
             <Mic className="w-2.5 h-2.5" />
-            <span>رسالة صوتية</span>
+            <span>{t('msg.voiceNoteLabel')}</span>
           </span>
         </div>
       </div>
@@ -618,6 +647,10 @@ function ChatWorkspace() {
   const searchParams = useSearchParams();
   const requestedIdFromUrl = searchParams.get('requestId') || '';
   const autoAnswerFromUrl = searchParams.get('autoAnswer') === '1';
+
+  const { dir, t } = useLanguage();
+  const isRtl = dir === 'rtl';
+  const dateLocale = t('msg.dateLocale');
 
   const supabase = useMemo(() => getAuthenticatedSupabase(), []);
   const { user, role, loading: authLoading } = useUserRole();
@@ -716,7 +749,7 @@ function ChatWorkspace() {
     return (user as SupabaseUser | null) || null;
   }, [supabase, user]);
 
-  // حارس المصادقة الإجباري: يمنع الوصول أو الإرسال دون تسجيل دخول ويحوّل لصفحة /login
+  // حارس المصادقة الإجباري
   useEffect(() => {
     let cancelled = false;
 
@@ -870,6 +903,7 @@ function ChatWorkspace() {
       try {
         const { foundReq, foundMsg } = await resolveTables();
         const lowerUid = uid.toLowerCase();
+        const defaultMedLabel = t('msg.defaultMedicineName');
         let relevant: ChatThreadItem[] = [];
 
         if (foundReq) {
@@ -878,16 +912,16 @@ function ChatWorkspace() {
             .select('*')
             .order('created_at', { ascending: false });
 
-          const normalized = (allRows || []).map(normalizeThread);
+          const normalized = (allRows || []).map((row) => normalizeThread(row, defaultMedLabel));
 
-          relevant = normalized.filter((t) => {
-            if (requestedIdFromUrl && t.id === requestedIdFromUrl) return true;
-            const isPatient = t.patient_id.toLowerCase() === lowerUid;
-            const isCourier = (t.courier_id || '').toLowerCase() === lowerUid;
+          relevant = normalized.filter((item) => {
+            if (requestedIdFromUrl && item.id === requestedIdFromUrl) return true;
+            const isPatient = item.patient_id.toLowerCase() === lowerUid;
+            const isCourier = (item.courier_id || '').toLowerCase() === lowerUid;
             return isPatient || isCourier;
           });
 
-          if (requestedIdFromUrl && !relevant.some((t) => t.id === requestedIdFromUrl)) {
+          if (requestedIdFromUrl && !relevant.some((item) => item.id === requestedIdFromUrl)) {
             const { data: singleRow } = await supabase
               .from(foundReq)
               .select('*')
@@ -895,18 +929,18 @@ function ChatWorkspace() {
               .maybeSingle();
 
             if (singleRow) {
-              relevant = [normalizeThread(singleRow), ...relevant];
+              relevant = [normalizeThread(singleRow, defaultMedLabel), ...relevant];
             }
           }
         }
 
-        if (requestedIdFromUrl && !relevant.some((t) => t.id === requestedIdFromUrl)) {
+        if (requestedIdFromUrl && !relevant.some((item) => item.id === requestedIdFromUrl)) {
           relevant = [
             {
               id: requestedIdFromUrl,
               patient_id: role === 'courier' ? '' : uid,
               courier_id: role === 'courier' ? uid : null,
-              medicine_name: 'طلب توصيل دواء',
+              medicine_name: t('msg.defaultDeliveryRequest'),
               city: 'Bursa',
               status: 'accepted',
               created_at: new Date().toISOString(),
@@ -918,8 +952,8 @@ function ChatWorkspace() {
         const peerIds = Array.from(
           new Set(
             relevant
-              .map((t) =>
-                t.patient_id.toLowerCase() === lowerUid ? t.courier_id : t.patient_id
+              .map((item) =>
+                item.patient_id.toLowerCase() === lowerUid ? item.courier_id : item.patient_id
               )
               .filter((id): id is string => Boolean(id))
           )
@@ -961,33 +995,33 @@ function ChatWorkspace() {
           }
         }
 
-        const enriched = relevant.map((t) => {
-          const amIPatient = t.patient_id
-            ? t.patient_id.toLowerCase() === lowerUid
+        const enriched = relevant.map((item) => {
+          const amIPatient = item.patient_id
+            ? item.patient_id.toLowerCase() === lowerUid
             : role !== 'courier';
-          const peerId = (amIPatient ? t.courier_id : t.patient_id) || '';
+          const peerId = (amIPatient ? item.courier_id : item.patient_id) || '';
           const peerInfo = profilesMap[peerId.toLowerCase()];
 
           return {
-            ...t,
+            ...item,
             peer_id: peerId,
             peer_name:
               peerInfo?.full_name ||
               (amIPatient
-                ? t.courier_id
-                  ? 'مندوب التوصيل المعتمد'
-                  : 'بانتظار قبول مندوب'
-                : 'طالب الدواء (المريض)'),
+                ? item.courier_id
+                  ? t('msg.verifiedCourier')
+                  : t('msg.waitingForCourier')
+                : t('msg.patientRoleFull')),
             peer_phone: peerInfo?.phone || '',
             peer_last_seen: peerInfo?.last_seen_at || null,
-            peer_role_label: amIPatient ? 'مندوب التوصيل' : 'طالب الدواء',
-            unread_count: unreadMap[t.id] || 0,
+            peer_role_label: amIPatient ? t('msg.courierRoleLabel') : t('msg.patientRoleLabel'),
+            unread_count: unreadMap[item.id] || 0,
           };
         });
 
         setThreads(enriched);
 
-        if (requestedIdFromUrl && enriched.some((t) => t.id === requestedIdFromUrl)) {
+        if (requestedIdFromUrl && enriched.some((item) => item.id === requestedIdFromUrl)) {
           setSelectedRequestId(requestedIdFromUrl);
           setMobileShowChat(true);
         } else if (!selectedIdRef.current && enriched.length > 0) {
@@ -999,7 +1033,7 @@ function ChatWorkspace() {
         if (!silent) setLoadingThreads(false);
       }
     },
-    [ensureAuthenticatedUser, requestedIdFromUrl, resolveTables, role, supabase]
+    [ensureAuthenticatedUser, requestedIdFromUrl, resolveTables, role, supabase, t]
   );
 
   useEffect(() => {
@@ -1009,11 +1043,11 @@ function ChatWorkspace() {
   }, [activeUser?.id, authChecked, loadThreads]);
 
   const activeThread = useMemo(
-    () => threads.find((t) => t.id === selectedRequestId) || null,
+    () => threads.find((item) => item.id === selectedRequestId) || null,
     [selectedRequestId, threads]
   );
 
-  // تحديث حي لحالة الطلب (requests) في الوقت الفعلي
+  // تحديث حي لحالة الطلب في الوقت الفعلي
   useEffect(() => {
     if (!selectedRequestId || !activeUser?.id) return;
     const targetReqTable = reqTable || 'requests';
@@ -1029,16 +1063,19 @@ function ChatWorkspace() {
           filter: `id=eq.${selectedRequestId}`,
         },
         (payload) => {
-          const updated = normalizeThread(payload.new as Record<string, any>);
+          const updated = normalizeThread(
+            payload.new as Record<string, any>,
+            t('msg.defaultMedicineName')
+          );
           setThreads((prev) =>
-            prev.map((t) =>
-              t.id === updated.id
+            prev.map((item) =>
+              item.id === updated.id
                 ? {
-                    ...t,
+                    ...item,
                     status: updated.status,
-                    courier_id: updated.courier_id || t.courier_id,
+                    courier_id: updated.courier_id || item.courier_id,
                   }
-                : t
+                : item
             )
           );
         }
@@ -1048,7 +1085,7 @@ function ChatWorkspace() {
     return () => {
       supabase.removeChannel(reqChannel);
     };
-  }, [activeUser?.id, reqTable, selectedRequestId, supabase]);
+  }, [activeUser?.id, reqTable, selectedRequestId, supabase, t]);
 
   useEffect(() => {
     const peerId = activeThread?.peer_id;
@@ -1063,8 +1100,8 @@ function ChatWorkspace() {
 
       if (data?.last_seen_at) {
         setThreads((prev) =>
-          prev.map((t) =>
-            t.peer_id === peerId ? { ...t, peer_last_seen: data.last_seen_at } : t
+          prev.map((item) =>
+            item.peer_id === peerId ? { ...item, peer_last_seen: data.last_seen_at } : item
           )
         );
       }
@@ -1117,7 +1154,7 @@ function ChatWorkspace() {
         }
 
         setThreads((prev) =>
-          prev.map((t) => (t.id === reqId ? { ...t, unread_count: 0 } : t))
+          prev.map((item) => (item.id === reqId ? { ...item, unread_count: 0 } : item))
         );
       } catch {
         // تجاهل
@@ -1155,7 +1192,10 @@ function ChatWorkspace() {
         }
 
         if (!res.error) {
-          const normalizedList = (res.data || []).map(normalizeMessage);
+          const defaultLocLabel = t('msg.defaultLocationLabel');
+          const normalizedList = (res.data || []).map((row) =>
+            normalizeMessage(row, defaultLocLabel)
+          );
           const sorted = sortMessagesChronologically(normalizedList);
           setMessages(sorted);
 
@@ -1178,6 +1218,7 @@ function ChatWorkspace() {
       markIncomingAsRead,
       resolveTables,
       supabase,
+      t,
     ]
   );
 
@@ -1299,7 +1340,7 @@ function ChatWorkspace() {
   const startVoiceCall = useCallback(async () => {
     const authUser = await ensureAuthenticatedUser();
     if (!authUser?.id) {
-      setFeedbackError('يجب تسجيل الدخول أولاً لإجراء مكالمة صوتية.');
+      setFeedbackError(t('msg.errLoginForCall'));
       router.replace(loginRedirectUrl);
       return;
     }
@@ -1317,7 +1358,7 @@ function ChatWorkspace() {
 
       const callerDisplayName =
         authUser.user_metadata?.full_name ||
-        (role === 'courier' ? 'مندوب التوصيل' : 'طالب الدواء');
+        (role === 'courier' ? t('msg.courierRoleLabel') : t('msg.patientRoleLabel'));
 
       const sendOfferBroadcast = () => {
         roomChannelRef.current?.send({
@@ -1354,7 +1395,7 @@ function ChatWorkspace() {
       ringBroadcastIntervalRef.current = setInterval(sendOfferBroadcast, 2500);
     } catch {
       cleanupCallResources();
-      setFeedbackError('يرجى السماح بالوصول إلى الميكروفون لإجراء مكالمة صوتية.');
+      setFeedbackError(t('msg.errMicForCall'));
     }
   }, [
     activeThread,
@@ -1367,12 +1408,13 @@ function ChatWorkspace() {
     router,
     selectedRequestId,
     supabase,
+    t,
   ]);
 
   const answerVoiceCall = useCallback(async () => {
     const authUser = await ensureAuthenticatedUser();
     if (!authUser?.id) {
-      setFeedbackError('يجب تسجيل الدخول أولاً للرد على المكالمة.');
+      setFeedbackError(t('msg.errLoginForAnswer'));
       router.replace(loginRedirectUrl);
       return;
     }
@@ -1412,7 +1454,7 @@ function ChatWorkspace() {
       }
     } catch {
       cleanupCallResources();
-      setFeedbackError('تعذر تشغيل الميكروفون للرد على المكالمة.');
+      setFeedbackError(t('msg.errMicForAnswer'));
     }
   }, [
     cleanupCallResources,
@@ -1421,13 +1463,14 @@ function ChatWorkspace() {
     loginRedirectUrl,
     router,
     soundEffectsEnabled,
+    t,
   ]);
 
   const toggleCallMute = () => {
     if (!localCallStreamRef.current) return;
     const nextMuted = !isMicMuted;
-    localCallStreamRef.current.getAudioTracks().forEach((t) => {
-      t.enabled = !nextMuted;
+    localCallStreamRef.current.getAudioTracks().forEach((track) => {
+      track.enabled = !nextMuted;
     });
     setIsMicMuted(nextMuted);
   };
@@ -1441,6 +1484,7 @@ function ChatWorkspace() {
     const activeTable = msgTable || 'messages';
     const targetRoom = activeRoomId || selectedRequestId;
     const myId = activeUser.id.toLowerCase();
+    const defaultLocLabel = t('msg.defaultLocationLabel');
 
     const roomTopic = `chat-room-${targetRoom}`;
     const existingRoom = supabase
@@ -1460,7 +1504,10 @@ function ChatWorkspace() {
           table: activeTable,
         },
         (payload) => {
-          const incoming = normalizeMessage(payload.new as Record<string, any>);
+          const incoming = normalizeMessage(
+            payload.new as Record<string, any>,
+            defaultLocLabel
+          );
           if (incoming.request_id === selectedRequestId || incoming.request_id === targetRoom) {
             setMessages((prev) => {
               if (prev.some((m) => m.id === incoming.id)) return prev;
@@ -1492,7 +1539,10 @@ function ChatWorkspace() {
           table: activeTable,
         },
         (payload) => {
-          const updated = normalizeMessage(payload.new as Record<string, any>);
+          const updated = normalizeMessage(
+            payload.new as Record<string, any>,
+            defaultLocLabel
+          );
           if (updated.request_id === selectedRequestId || updated.request_id === targetRoom) {
             setMessages((prev) =>
               prev.map((m) =>
@@ -1512,7 +1562,9 @@ function ChatWorkspace() {
       .on('broadcast', { event: 'webrtc-offer' }, ({ payload }) => {
         if (!payload?.senderId || String(payload.senderId).toLowerCase() === myId) return;
         pendingOfferRef.current = payload.offer;
-        setIncomingCallerName(payload.callerName || activeThread?.peer_name || 'طرف الطلب');
+        setIncomingCallerName(
+          payload.callerName || activeThread?.peer_name || t('msg.requestPeerFallback')
+        );
 
         setCallState((prev) => {
           if (prev === 'idle') {
@@ -1592,6 +1644,7 @@ function ChatWorkspace() {
     selectedRequestId,
     soundEffectsEnabled,
     supabase,
+    t,
   ]);
 
   useEffect(() => {
@@ -1624,6 +1677,7 @@ function ChatWorkspace() {
     contextIds: { roomId: string; requestId: string; senderId: string; peerId?: string }
   ) {
     const payload = { ...payloadInit };
+    const defaultLocLabel = t('msg.defaultLocationLabel');
 
     for (let attempt = 0; attempt < 10; attempt++) {
       const { data, error } = await supabase
@@ -1632,7 +1686,7 @@ function ChatWorkspace() {
         .select('*')
         .maybeSingle();
 
-      if (!error) return data ? normalizeMessage(data) : null;
+      if (!error) return data ? normalizeMessage(data, defaultLocLabel) : null;
 
       const msg = error.message || '';
 
@@ -1682,7 +1736,7 @@ function ChatWorkspace() {
     return null;
   }
 
-  // إرسال رسالة نصية — محمي بالكامل: يُمنع الإرسال دون جلسة مسجّلة
+  // إرسال رسالة نصية — محمي بالكامل
   async function handleSendMessage(customText?: string) {
     const textToSend = (customText ?? draftText).trim();
     if (!textToSend || !selectedRequestId || sending) return;
@@ -1691,7 +1745,7 @@ function ChatWorkspace() {
     const uid = authUser?.id;
 
     if (!uid) {
-      setFeedbackError('يجب تسجيل الدخول أولاً لإرسال الرسائل.');
+      setFeedbackError(t('msg.errLoginForSend'));
       router.replace(loginRedirectUrl);
       return;
     }
@@ -1719,7 +1773,7 @@ function ChatWorkspace() {
     try {
       const { foundMsg } = await resolveTables();
       if (!foundMsg) {
-        throw new Error('جدول الرسائل (messages) غير موجود في قاعدة البيانات.');
+        throw new Error(t('msg.errNoMessagesTable'));
       }
 
       const resolvedRoomId = await ensureRoomIdForRequest(activeThread, selectedRequestId);
@@ -1749,27 +1803,27 @@ function ChatWorkspace() {
       }
     } catch (err: any) {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      setFeedbackError(err?.message || 'تعذر إرسال الرسالة، حاول مرة أخرى.');
+      setFeedbackError(err?.message || t('msg.errSendFailed'));
     } finally {
       setSending(false);
       inputRef.current?.focus();
     }
   }
 
-  // إرسال الموقع الجغرافي الحالي للمريض عبر GPS — للمسجلين فقط
+  // إرسال الموقع الجغرافي الحالي للمريض عبر GPS
   async function handleSendPatientLocation() {
     if (!selectedRequestId || sendingLocation) return;
 
     const authUser = await ensureAuthenticatedUser();
     const uid = authUser?.id;
     if (!uid) {
-      setFeedbackError('يجب تسجيل الدخول أولاً لإرسال الموقع.');
+      setFeedbackError(t('msg.errLoginForLocation'));
       router.replace(loginRedirectUrl);
       return;
     }
 
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setFeedbackError('متصفحك لا يدعم تحديد الموقع الجغرافي (GPS).');
+      setFeedbackError(t('msg.errNoGpsSupport'));
       return;
     }
 
@@ -1788,12 +1842,14 @@ function ChatWorkspace() {
       const lat = position.coords.latitude;
       const lng = position.coords.longitude;
 
-      let areaLabel = activeThread?.address || 'موقع استلام الدواء (GPS)';
+      let areaLabel = activeThread?.address || t('msg.defaultGpsLabel');
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 2500);
         const geoRes = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=ar`,
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=${t(
+            'msg.geoAcceptLang'
+          )}`,
           { signal: controller.signal }
         );
         clearTimeout(timer);
@@ -1829,7 +1885,7 @@ function ChatWorkspace() {
       setMessages((prev) => [...prev, optimisticLocMsg]);
 
       const { foundMsg } = await resolveTables();
-      if (!foundMsg) throw new Error('جدول الرسائل غير موجود.');
+      if (!foundMsg) throw new Error(t('msg.errTableMissing'));
 
       const resolvedRoomId = await ensureRoomIdForRequest(activeThread, selectedRequestId);
       const encodedLocation = `[LOCATION|${lat}|${lng}|${encodeURIComponent(areaLabel)}]`;
@@ -1858,13 +1914,11 @@ function ChatWorkspace() {
       }
     } catch (err: any) {
       if (err?.code === 1) {
-        setFeedbackError(
-          'يرجى السماح للمتصفح بالوصول إلى الموقع الجغرافي (Location) لإرساله للمندوب.'
-        );
+        setFeedbackError(t('msg.errLocationDenied'));
       } else if (err?.code === 3) {
-        setFeedbackError('انتهت مهلة تحديد الموقع، تأكد من تفعيل GPS وحاول مرة أخرى.');
+        setFeedbackError(t('msg.errLocationTimeout'));
       } else {
-        setFeedbackError(err?.message || 'تعذر تحديد موقعك الجغرافي حالياً.');
+        setFeedbackError(err?.message || t('msg.errLocationGeneric'));
       }
     } finally {
       setSendingLocation(false);
@@ -1895,11 +1949,13 @@ function ChatWorkspace() {
       if (error) throw error;
 
       setThreads((prev) =>
-        prev.map((t) => (t.id === selectedRequestId ? { ...t, status: 'completed' } : t))
+        prev.map((item) =>
+          item.id === selectedRequestId ? { ...item, status: 'completed' } : item
+        )
       );
-      await handleSendMessage('تم تسليم الدواء بنجاح، نتمنى لكم الشفاء العاجل!');
+      await handleSendMessage(t('msg.deliveryCompletedAutoMsg'));
     } catch (err: any) {
-      setFeedbackError(err?.message || 'تعذر تحديث حالة الطلب.');
+      setFeedbackError(err?.message || t('msg.errUpdateStatus'));
     } finally {
       setUpdatingStatus(false);
     }
@@ -1917,13 +1973,13 @@ function ChatWorkspace() {
     setMicLevels(Array(14).fill(20));
   }
 
-  // بدء تسجيل رسالة صوتية — للمسجلين فقط
+  // بدء تسجيل رسالة صوتية
   async function startVoiceRecording() {
     if (isRecording || uploadingAudio || !selectedRequestId) return;
 
     const authUser = await ensureAuthenticatedUser();
     if (!authUser?.id) {
-      setFeedbackError('يجب تسجيل الدخول أولاً لتسجيل الرسائل الصوتية.');
+      setFeedbackError(t('msg.errLoginForVoice'));
       router.replace(loginRedirectUrl);
       return;
     }
@@ -1967,9 +2023,9 @@ function ChatWorkspace() {
         'audio/ogg;codecs=opus',
       ];
       let chosenType = '';
-      for (const t of supportedTypes) {
-        if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) {
-          chosenType = t;
+      for (const mime of supportedTypes) {
+        if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime)) {
+          chosenType = mime;
           break;
         }
       }
@@ -2002,7 +2058,7 @@ function ChatWorkspace() {
       }, 1000);
     } catch {
       stopMicVisualizer();
-      setFeedbackError('يرجى السماح للمتصفح بالوصول إلى الميكروفون لتسجيل الصوت.');
+      setFeedbackError(t('msg.errMicForVoice'));
     }
   }
 
@@ -2016,7 +2072,7 @@ function ChatWorkspace() {
       mediaRecorderRef.current.stop();
     }
     if (recordingStreamRef.current) {
-      recordingStreamRef.current.getTracks().forEach((t) => t.stop());
+      recordingStreamRef.current.getTracks().forEach((track) => track.stop());
       recordingStreamRef.current = null;
     }
     recordingChunksRef.current = [];
@@ -2048,7 +2104,7 @@ function ChatWorkspace() {
     });
 
     if (recordingStreamRef.current) {
-      recordingStreamRef.current.getTracks().forEach((t) => t.stop());
+      recordingStreamRef.current.getTracks().forEach((track) => track.stop());
       recordingStreamRef.current = null;
     }
 
@@ -2064,7 +2120,7 @@ function ChatWorkspace() {
     const uid = authUser?.id;
     if (!uid) {
       setUploadingAudio(false);
-      setFeedbackError('يجب تسجيل الدخول أولاً لإرسال الرسالة الصوتية.');
+      setFeedbackError(t('msg.errLoginForSendVoice'));
       router.replace(loginRedirectUrl);
       return;
     }
@@ -2102,13 +2158,13 @@ function ChatWorkspace() {
         finalAudioUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onloadend = () => resolve(String(reader.result || ''));
-          reader.onerror = () => reject(new Error('تعذر معالجة الملف الصوتي'));
+          reader.onerror = () => reject(new Error(t('msg.errProcessAudio')));
           reader.readAsDataURL(blob);
         });
       }
 
       const { foundMsg } = await resolveTables();
-      if (!foundMsg) throw new Error('جدول الرسائل غير موجود.');
+      if (!foundMsg) throw new Error(t('msg.errTableMissing'));
 
       const resolvedRoomId = await ensureRoomIdForRequest(activeThread, selectedRequestId);
       const encodedVoiceContent = `[VOICE_NOTE|${finalAudioUrl}|${duration}]`;
@@ -2139,7 +2195,7 @@ function ChatWorkspace() {
       }
     } catch (err: any) {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      setFeedbackError(err?.message || 'تعذر إرسال الرسالة الصوتية.');
+      setFeedbackError(err?.message || t('msg.errSendVoiceFailed'));
     } finally {
       setUploadingAudio(false);
     }
@@ -2149,37 +2205,37 @@ function ChatWorkspace() {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return threads;
     return threads.filter(
-      (t) =>
-        t.medicine_name.toLowerCase().includes(q) ||
-        (t.peer_name || '').toLowerCase().includes(q) ||
-        t.city.toLowerCase().includes(q) ||
-        (t.district || '').toLowerCase().includes(q)
+      (item) =>
+        item.medicine_name.toLowerCase().includes(q) ||
+        (item.peer_name || '').toLowerCase().includes(q) ||
+        item.city.toLowerCase().includes(q) ||
+        (item.district || '').toLowerCase().includes(q)
     );
   }, [searchQuery, threads]);
 
   const quickReplies = useMemo(() => {
     if (role === 'courier') {
       return [
-        'مرحباً، قبلت طلبك وأنا متجه للصيدلية الآن',
-        'تم تأمين الدواء، سأنطلق إلى عنوانك حالاً',
-        'وصلت إلى الموقع، يرجى الاستلام',
-        'هل يمكنك إرسال الموقع الدقيق؟',
+        t('msg.quickCourier1'),
+        t('msg.quickCourier2'),
+        t('msg.quickCourier3'),
+        t('msg.quickCourier4'),
       ];
     }
     return [
-      'أهلاً بك، شكراً لقبول الطلب',
-      'أنا بانتظارك في العنوان المحدد',
-      'يرجى الاتصال بي عند الوصول',
-      'هل الدواء متوفر في الصيدلية؟',
+      t('msg.quickPatient1'),
+      t('msg.quickPatient2'),
+      t('msg.quickPatient3'),
+      t('msg.quickPatient4'),
     ];
-  }, [role]);
+  }, [role, t]);
 
   function renderStatusPill(status: string) {
     if (['accepted', 'in_progress', 'picked_up'].includes(status)) {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 text-[10px] font-extrabold shrink-0">
           <Truck className="w-3 h-3 animate-bounce" />
-          <span>قيد التوصيل</span>
+          <span>{t('msg.statusInDelivery')}</span>
         </span>
       );
     }
@@ -2187,14 +2243,14 @@ function ChatWorkspace() {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[10px] font-extrabold shrink-0">
           <CheckCircle2 className="w-3 h-3" />
-          <span>تم التسليم</span>
+          <span>{t('msg.statusDelivered')}</span>
         </span>
       );
     }
     return (
       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-300 text-[10px] font-extrabold shrink-0">
         <Clock className="w-3 h-3" />
-        <span>قيد الانتظار</span>
+        <span>{t('msg.statusPending')}</span>
       </span>
     );
   }
@@ -2202,10 +2258,10 @@ function ChatWorkspace() {
   // شاشة التحقق أو الحجب الكامل للزوار غير المسجلين
   if (!authChecked) {
     return (
-      <div dir="rtl" className="min-h-[65vh] flex flex-col items-center justify-center gap-3">
+      <div dir={dir} className="min-h-[65vh] flex flex-col items-center justify-center gap-3">
         <Loader2 className="w-7 h-7 text-cyan-400 animate-spin" />
         <span className="text-xs sm:text-sm font-bold text-slate-300">
-          جاري التحقق من جلسة تسجيل الدخول...
+          {t('msg.checkingSession')}
         </span>
       </div>
     );
@@ -2213,30 +2269,32 @@ function ChatWorkspace() {
 
   if (!activeUser?.id) {
     return (
-      <div dir="rtl" className="min-h-[65vh] flex items-center justify-center px-4">
+      <div dir={dir} className="min-h-[65vh] flex items-center justify-center px-4">
         <div className="max-w-md w-full rounded-3xl bg-slate-900/85 backdrop-blur-2xl border border-cyan-400/30 p-6 sm:p-8 text-center space-y-4 shadow-2xl">
           <div className="w-14 h-14 mx-auto rounded-2xl bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 flex items-center justify-center">
             <Lock className="w-7 h-7" />
           </div>
           <h2 className="text-base sm:text-lg font-black text-white">
-            تسجيل الدخول مطلوب للوصول إلى المحادثات
+            {t('msg.loginRequiredTitle')}
           </h2>
           <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-            لحماية خصوصية الطلبات والمرضى، لا يُسمح بإرسال الرسائل أو مشاركة الموقع إلا بعد تسجيل الدخول إلى حسابك.
+            {t('msg.loginRequiredDesc')}
           </p>
           <div className="pt-2 flex items-center justify-center gap-3">
             <Link
               href={loginRedirectUrl}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-l from-cyan-400 to-teal-400 text-slate-950 text-xs sm:text-sm font-black shadow-lg shadow-cyan-500/20 hover:opacity-95 transition"
+              className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl ${
+                isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+              } from-cyan-400 to-teal-400 text-slate-950 text-xs sm:text-sm font-black shadow-lg shadow-cyan-500/20 hover:opacity-95 transition`}
             >
               <LogIn className="w-4 h-4" />
-              <span>تسجيل الدخول الآن</span>
+              <span>{t('msg.loginNowBtn')}</span>
             </Link>
             <Link
               href="/"
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-slate-800 border border-white/10 text-slate-200 text-xs font-bold hover:text-white transition"
             >
-              <span>الرئيسية</span>
+              <span>{t('msg.homeBtn')}</span>
             </Link>
           </div>
         </div>
@@ -2263,8 +2321,11 @@ function ChatWorkspace() {
     activeThread && ['accepted', 'in_progress', 'picked_up'].includes(activeThread.status)
   );
 
+  const BackArrowIcon = isRtl ? ArrowRight : ArrowLeft;
+  const MobileBackChevronIcon = isRtl ? ChevronRight : ChevronLeft;
+
   return (
-    <div dir="rtl" className="w-full max-w-full space-y-4">
+    <div dir={dir} className="w-full max-w-full space-y-4">
       <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
 
       <style jsx global>{`
@@ -2344,7 +2405,7 @@ function ChatWorkspace() {
             <div className="flex items-center justify-between px-2">
               <span className="text-xs font-extrabold text-cyan-300 flex items-center gap-1.5">
                 <ReceiptText className="w-4 h-4" />
-                <span>صورة الوصفة الطبية المرفقة بالطلب</span>
+                <span>{t('msg.prescriptionModalTitle')}</span>
               </span>
               <button
                 type="button"
@@ -2357,7 +2418,7 @@ function ChatWorkspace() {
             <div className="max-h-[75vh] overflow-auto chat-scroll rounded-2xl bg-black flex items-center justify-center">
               <img
                 src={lightboxImageUrl}
-                alt="صورة الوصفة الطبية"
+                alt={t('msg.prescriptionImgAlt')}
                 className="w-full h-auto object-contain rounded-xl"
               />
             </div>
@@ -2371,8 +2432,8 @@ function ChatWorkspace() {
           href="/requests"
           className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-300 hover:text-cyan-300 transition"
         >
-          <ArrowRight className="w-4 h-4" />
-          <span>العودة إلى لوحة الطلبات</span>
+          <BackArrowIcon className="w-4 h-4" />
+          <span>{t('msg.backToRequests')}</span>
         </Link>
 
         <div className="flex items-center gap-2">
@@ -2384,7 +2445,7 @@ function ChatWorkspace() {
                 ? 'bg-slate-800/80 border-white/10 text-slate-200 hover:border-cyan-400/40'
                 : 'bg-slate-900/80 border-white/5 text-slate-500'
             }`}
-            title={soundEffectsEnabled ? 'كتم المؤثرات الصوتية' : 'تفعيل المؤثرات الصوتية'}
+            title={soundEffectsEnabled ? t('msg.muteSoundsTitle') : t('msg.unmuteSoundsTitle')}
           >
             {soundEffectsEnabled ? (
               <Volume2 className="w-3.5 h-3.5 text-cyan-400" />
@@ -2392,13 +2453,13 @@ function ChatWorkspace() {
               <VolumeX className="w-3.5 h-3.5" />
             )}
             <span className="hidden sm:inline">
-              {soundEffectsEnabled ? 'الأصوات مفعلة' : 'الأصوات مكتومة'}
+              {soundEffectsEnabled ? t('msg.soundsOn') : t('msg.soundsOff')}
             </span>
           </button>
 
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-400/30 text-cyan-300 text-xs font-extrabold">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>محادثة ومكالمات مشفّرة للمسجلين</span>
+            <span>{t('msg.encryptedBadge')}</span>
           </div>
         </div>
       </div>
@@ -2418,20 +2479,26 @@ function ChatWorkspace() {
               </div>
               <div className="min-w-0">
                 <h1 className="text-sm font-black text-white truncate">
-                  محادثات الطلبات ({threads.length})
+                  {t('msg.threadsTitle').replace('{count}', String(threads.length))}
                 </h1>
-                <p className="text-[11px] text-slate-400 truncate">تواصل فوري لإتمام التوصيل</p>
+                <p className="text-[11px] text-slate-400 truncate">{t('msg.threadsSubtitle')}</p>
               </div>
             </div>
 
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+              <Search
+                className={`w-4 h-4 text-slate-400 absolute ${
+                  isRtl ? 'right-3' : 'left-3'
+                } top-1/2 -translate-y-1/2`}
+              />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ابحث بالدواء، الاسم، أو المنطقة..."
-                className="w-full bg-[#070c16] border border-slate-800 focus:border-cyan-400 rounded-xl py-2 pr-9 pl-3 text-xs text-white outline-none transition"
+                placeholder={t('msg.searchPlaceholder')}
+                className={`w-full bg-[#070c16] border border-slate-800 focus:border-cyan-400 rounded-xl py-2 ${
+                  isRtl ? 'pr-9 pl-3' : 'pl-9 pr-3'
+                } text-xs text-white outline-none transition`}
               />
             </div>
           </div>
@@ -2459,9 +2526,9 @@ function ChatWorkspace() {
                 <div className="w-11 h-11 rounded-2xl bg-slate-800/80 text-slate-400 flex items-center justify-center">
                   <MessageSquare className="w-5 h-5" />
                 </div>
-                <p className="text-xs font-bold text-slate-300">لا توجد محادثات نشطة حالياً</p>
+                <p className="text-xs font-bold text-slate-300">{t('msg.noThreadsTitle')}</p>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
-                  اقبل طلباً من صفحة الطلبات أو انتظر قبول مندوب معتمد لطلبك لتبدأ المحادثة.
+                  {t('msg.noThreadsDesc')}
                 </p>
               </div>
             ) : (
@@ -2480,18 +2547,26 @@ function ChatWorkspace() {
                       setMobileShowChat(true);
                       router.replace(`/messages?requestId=${item.id}`);
                     }}
-                    className={`w-full text-right p-3 rounded-2xl border transition-all duration-200 cursor-pointer space-y-2 ${
+                    className={`w-full ${
+                      isRtl ? 'text-right' : 'text-left'
+                    } p-3 rounded-2xl border transition-all duration-200 cursor-pointer space-y-2 ${
                       isSelected
-                        ? 'bg-gradient-to-l from-cyan-500/20 to-teal-500/10 border-cyan-400/50 shadow-lg shadow-cyan-500/10 scale-[1.01]'
+                        ? `${
+                            isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                          } from-cyan-500/20 to-teal-500/10 border-cyan-400/50 shadow-lg shadow-cyan-500/10 scale-[1.01]`
                         : 'bg-[#070c16]/80 border-slate-800/80 hover:border-white/15 hover:bg-slate-800/40'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400/25 to-teal-400/15 border border-cyan-400/35 text-cyan-200 flex items-center justify-center font-black text-sm shrink-0">
-                          {(item.peer_name || 'م').charAt(0)}
+                          {(item.peer_name || '•').charAt(0)}
                           {threadPeerOnline && (
-                            <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#070c16] animate-pulse" />
+                            <span
+                              className={`absolute -bottom-0.5 ${
+                                isRtl ? '-right-0.5' : '-left-0.5'
+                              } w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#070c16] animate-pulse`}
+                            />
                           )}
                         </div>
                         <div className="min-w-0">
@@ -2520,7 +2595,9 @@ function ChatWorkspace() {
                         {item.city}
                         {item.district ? ` • ${item.district}` : ''}
                       </span>
-                      <span className="tabular-nums shrink-0">{formatTimeOnly(item.created_at)}</span>
+                      <span className="tabular-nums shrink-0">
+                        {formatTimeOnly(item.created_at, dateLocale)}
+                      </span>
                     </div>
                   </button>
                 );
@@ -2538,7 +2615,7 @@ function ChatWorkspace() {
           {loadingThreads && !activeThread ? (
             <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8">
               <Loader2 className="w-7 h-7 text-cyan-400 animate-spin" />
-              <span className="text-xs font-bold text-slate-400">جاري تجهيز غرفة المحادثة...</span>
+              <span className="text-xs font-bold text-slate-400">{t('msg.preparingRoom')}</span>
             </div>
           ) : !activeThread ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center p-8 space-y-4">
@@ -2547,11 +2624,9 @@ function ChatWorkspace() {
               </div>
               <div className="space-y-1 max-w-sm">
                 <h2 className="text-base sm:text-lg font-black text-white">
-                  اختر محادثة للبدء في التواصل
+                  {t('msg.selectThreadTitle')}
                 </h2>
-                <p className="text-xs text-slate-400">
-                  اختر أي طلب من القائمة الجانبية لعرض تفاصيل الوصفة والتحدث مباشرة مع الطرف الآخر
-                </p>
+                <p className="text-xs text-slate-400">{t('msg.selectThreadDesc')}</p>
               </div>
             </div>
           ) : (
@@ -2564,13 +2639,15 @@ function ChatWorkspace() {
                     onClick={() => setMobileShowChat(false)}
                     className="md:hidden p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer shrink-0"
                   >
-                    <ChevronRight className="w-4 h-4" />
+                    <MobileBackChevronIcon className="w-4 h-4" />
                   </button>
 
                   <div className="relative w-10 h-10 rounded-2xl bg-gradient-to-br from-cyan-400/25 to-teal-400/15 border border-cyan-400/40 text-cyan-200 flex items-center justify-center font-black text-base shrink-0">
                     <User className="w-5 h-5" />
                     <span
-                      className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full ring-2 ring-[#070c16] ${
+                      className={`absolute -bottom-0.5 ${
+                        isRtl ? '-right-0.5' : '-left-0.5'
+                      } w-3 h-3 rounded-full ring-2 ring-[#070c16] ${
                         isPeerOnline ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
                       }`}
                     />
@@ -2588,7 +2665,7 @@ function ChatWorkspace() {
 
                     {peerIsTyping ? (
                       <p className="text-[11px] text-cyan-300 font-black flex items-center gap-1">
-                        <span>يكتب الآن</span>
+                        <span>{t('msg.typingNow')}</span>
                         <span className="inline-flex gap-0.5">
                           <span className="w-1 h-1 rounded-full bg-cyan-300 animate-typing-dot" />
                           <span
@@ -2604,11 +2681,11 @@ function ChatWorkspace() {
                     ) : isPeerOnline ? (
                       <p className="text-[11px] text-emerald-400 font-bold flex items-center gap-1.5">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block animate-ping" />
-                        <span>متصل الآن</span>
+                        <span>{t('msg.onlineNow')}</span>
                       </p>
                     ) : (
                       <p className="text-[11px] text-slate-400 font-bold truncate">
-                        {formatLastSeenWhatsApp(activeThread.peer_last_seen)}
+                        {formatLastSeenWhatsApp(activeThread.peer_last_seen, dateLocale, t)}
                       </p>
                     )}
                   </div>
@@ -2620,10 +2697,10 @@ function ChatWorkspace() {
                       type="button"
                       onClick={startVoiceCall}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 active:scale-95 border border-cyan-400/40 text-cyan-300 text-xs font-extrabold transition cursor-pointer"
-                      title="مكالمة صوتية مباشرة عبر الإنترنت"
+                      title={t('msg.startVoiceCallTitle')}
                     >
                       <PhoneCall className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">مكالمة صوتية</span>
+                      <span className="hidden sm:inline">{t('msg.voiceCallBtn')}</span>
                     </button>
                   )}
 
@@ -2631,7 +2708,7 @@ function ChatWorkspace() {
                     <a
                       href={`tel:${activeThread.peer_phone}`}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 border border-emerald-400/35 text-emerald-300 text-xs font-extrabold transition"
-                      title="اتصال هاتفي GSM"
+                      title={t('msg.gsmCallTitle')}
                     >
                       <Phone className="w-3.5 h-3.5" />
                     </a>
@@ -2643,7 +2720,11 @@ function ChatWorkspace() {
 
               {/* شريط المكالمة الصوتية النشطة / الواردة */}
               {callState !== 'idle' && (
-                <div className="px-4 sm:px-5 py-3 bg-gradient-to-l from-cyan-950/90 via-slate-900 to-teal-950/90 border-b border-cyan-400/40 flex flex-wrap items-center justify-between gap-3 animate-msg-pop">
+                <div
+                  className={`px-4 sm:px-5 py-3 ${
+                    isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                  } from-cyan-950/90 via-slate-900 to-teal-950/90 border-b border-cyan-400/40 flex flex-wrap items-center justify-between gap-3 animate-msg-pop`}
+                >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
                       className={`relative w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
@@ -2663,14 +2744,17 @@ function ChatWorkspace() {
                     <div className="min-w-0">
                       <div className="text-xs sm:text-sm font-black text-white truncate">
                         {callState === 'ringing'
-                          ? `مكالمة واردة من ${incomingCallerName}`
+                          ? t('msg.incomingCallFrom').replace('{name}', incomingCallerName)
                           : activeThread.peer_name}
                       </div>
                       <div className="text-[11px] font-extrabold text-cyan-300 tabular-nums">
-                        {callState === 'calling' && 'جاري الاتصال والرنين...'}
-                        {callState === 'ringing' && 'اضغط رد لبدء المحادثة الصوتية'}
+                        {callState === 'calling' && t('msg.callCalling')}
+                        {callState === 'ringing' && t('msg.callRingingHint')}
                         {callState === 'connected' &&
-                          `مكالمة صوتية متصلة • ${formatSeconds(callSeconds)}`}
+                          t('msg.callConnectedDuration').replace(
+                            '{duration}',
+                            formatSeconds(callSeconds)
+                          )}
                       </div>
                     </div>
                   </div>
@@ -2683,7 +2767,7 @@ function ChatWorkspace() {
                         className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-lg shadow-emerald-500/25 transition cursor-pointer"
                       >
                         <PhoneCall className="w-3.5 h-3.5" />
-                        <span>رد</span>
+                        <span>{t('msg.answerBtn')}</span>
                       </button>
                     )}
 
@@ -2696,7 +2780,7 @@ function ChatWorkspace() {
                             ? 'bg-amber-500/20 border-amber-400/40 text-amber-300'
                             : 'bg-slate-800 border-white/10 text-slate-200 hover:text-white'
                         }`}
-                        title={isMicMuted ? 'إلغاء كتم الميكروفون' : 'كتم الميكروفون'}
+                        title={isMicMuted ? t('msg.unmuteMicTitle') : t('msg.muteMicTitle')}
                       >
                         {isMicMuted ? (
                           <MicOff className="w-4 h-4" />
@@ -2712,7 +2796,7 @@ function ChatWorkspace() {
                       className="px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 active:scale-95 text-white font-black text-xs flex items-center gap-1.5 shadow-lg shadow-rose-500/25 transition cursor-pointer"
                     >
                       <PhoneOff className="w-3.5 h-3.5" />
-                      <span>إنهاء</span>
+                      <span>{t('msg.endCallBtn')}</span>
                     </button>
                   </div>
                 </div>
@@ -2744,7 +2828,7 @@ function ChatWorkspace() {
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 active:scale-95 border border-cyan-400/40 text-cyan-200 text-xs font-extrabold transition cursor-pointer"
                       >
                         <FileImage className="w-3.5 h-3.5 text-cyan-400" />
-                        <span>صورة الراشيتا</span>
+                        <span>{t('msg.prescriptionBtn')}</span>
                         <ZoomIn className="w-3.5 h-3.5" />
                       </button>
                     )}
@@ -2762,7 +2846,7 @@ function ChatWorkspace() {
                         ) : (
                           <PackageCheck className="w-3.5 h-3.5" />
                         )}
-                        <span>تأكيد التسليم</span>
+                        <span>{t('msg.confirmDeliveryBtn')}</span>
                       </button>
                     )}
                   </div>
@@ -2772,7 +2856,7 @@ function ChatWorkspace() {
                 <div className="flex items-center gap-2 text-[10px] font-extrabold pt-0.5">
                   <span className="inline-flex items-center gap-1 text-emerald-400">
                     <CheckCircle2 className="w-3 h-3" />
-                    <span>تم القبول</span>
+                    <span>{t('msg.stepAccepted')}</span>
                   </span>
                   <div className="flex-1 h-1 rounded-full bg-slate-800 overflow-hidden">
                     <div
@@ -2780,7 +2864,9 @@ function ChatWorkspace() {
                         isDelivered
                           ? 'w-full bg-emerald-400'
                           : isInDelivery
-                            ? 'w-2/3 bg-gradient-to-l from-cyan-400 to-emerald-400 animate-pulse'
+                            ? `w-2/3 ${
+                                isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                              } from-cyan-400 to-emerald-400 animate-pulse`
                             : 'w-1/4 bg-amber-400'
                       }`}
                     />
@@ -2795,7 +2881,9 @@ function ChatWorkspace() {
                     }`}
                   >
                     <Truck className="w-3 h-3" />
-                    <span>{isDelivered ? 'تم التسليم بنجاح' : 'جاري التوصيل'}</span>
+                    <span>
+                      {isDelivered ? t('msg.stepDelivered') : t('msg.stepInDelivery')}
+                    </span>
                   </span>
                 </div>
               </div>
@@ -2812,18 +2900,18 @@ function ChatWorkspace() {
                 {loadingMessages ? (
                   <div className="h-full flex flex-col items-center justify-center gap-2.5">
                     <Loader2 className="w-6 h-6 text-cyan-400 animate-spin" />
-                    <span className="text-xs text-slate-400">جاري تحميل الرسائل...</span>
+                    <span className="text-xs text-slate-400">{t('msg.loadingMessages')}</span>
                   </div>
                 ) : messages.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center text-center max-w-sm mx-auto space-y-3 py-6 animate-msg-pop">
                     <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-400/30 text-cyan-300 flex items-center justify-center">
                       <Sparkles className="w-6 h-6 animate-pulse" />
                     </div>
-                    <h3 className="text-sm font-black text-white">ابدأ المحادثة الآن</h3>
+                    <h3 className="text-sm font-black text-white">{t('msg.startChatTitle')}</h3>
                     <p className="text-xs text-slate-400 leading-relaxed">
                       {isPatientInActiveThread
-                        ? 'اكتب رسالتك، سجّل صوتك، أو اضغط على زر الموقع لإرسال إحداثياتك الدقيقة للمندوب.'
-                        : 'اكتب رسالتك في الأسفل أو سجّل رسالة صوتية لتنسيق استلام وتسليم الدواء.'}
+                        ? t('msg.startChatPatientHint')
+                        : t('msg.startChatCourierHint')}
                     </p>
                   </div>
                 ) : (
@@ -2831,9 +2919,19 @@ function ChatWorkspace() {
                     const isMe =
                       Boolean(currentUserId) && msg.sender_id.toLowerCase() === currentUserId;
                     const prevMsg = idx > 0 ? messages[idx - 1] : null;
-                    const currentDay = formatDayLabel(msg.created_at);
-                    const prevDay = prevMsg ? formatDayLabel(prevMsg.created_at) : '';
+                    const currentDay = formatDayLabel(msg.created_at, dateLocale, t);
+                    const prevDay = prevMsg
+                      ? formatDayLabel(prevMsg.created_at, dateLocale, t)
+                      : '';
                     const showDayDivider = currentDay && currentDay !== prevDay;
+
+                    const bubbleTailClass = isMe
+                      ? isRtl
+                        ? 'rounded-tr-sm'
+                        : 'rounded-tl-sm'
+                      : isRtl
+                        ? 'rounded-tl-sm'
+                        : 'rounded-tr-sm';
 
                     return (
                       <React.Fragment key={msg.id}>
@@ -2853,8 +2951,10 @@ function ChatWorkspace() {
                           <div
                             className={`max-w-[85%] sm:max-w-[72%] rounded-2xl px-4 py-2.5 space-y-1.5 shadow-lg transition-transform hover:scale-[1.005] ${
                               isMe
-                                ? 'bg-gradient-to-l from-cyan-400 to-teal-400 text-slate-950 rounded-tr-sm'
-                                : 'bg-[#0b1324] border border-white/10 text-white rounded-tl-sm'
+                                ? `${
+                                    isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                                  } from-cyan-400 to-teal-400 text-slate-950 ${bubbleTailClass}`
+                                : `bg-[#0b1324] border border-white/10 text-white ${bubbleTailClass}`
                             } ${msg.optimistic ? 'opacity-75' : ''}`}
                           >
                             {msg.location ? (
@@ -2876,16 +2976,16 @@ function ChatWorkspace() {
                                 isMe ? 'text-slate-900/80' : 'text-slate-400'
                               }`}
                             >
-                              <span>{formatTimeOnly(msg.created_at)}</span>
+                              <span>{formatTimeOnly(msg.created_at, dateLocale)}</span>
 
                               {isMe && (
                                 <span
                                   title={
                                     msg.optimistic
-                                      ? 'جاري الإرسال...'
+                                      ? t('msg.statusSending')
                                       : msg.is_read
-                                        ? 'تمت المشاهدة'
-                                        : 'تم الإرسال'
+                                        ? t('msg.statusSeen')
+                                        : t('msg.statusSent')
                                   }
                                   className="inline-flex items-center"
                                 >
@@ -2909,7 +3009,11 @@ function ChatWorkspace() {
                 {/* فقاعة "يكتب الآن..." الحية داخل منطقة الدردشة */}
                 {peerIsTyping && (
                   <div className="flex justify-end animate-msg-pop">
-                    <div className="px-4 py-3 rounded-2xl rounded-tl-sm bg-[#0b1324] border border-cyan-400/30 flex items-center gap-1.5 shadow-md">
+                    <div
+                      className={`px-4 py-3 rounded-2xl ${
+                        isRtl ? 'rounded-tl-sm' : 'rounded-tr-sm'
+                      } bg-[#0b1324] border border-cyan-400/30 flex items-center gap-1.5 shadow-md`}
+                    >
                       <span className="w-2 h-2 rounded-full bg-cyan-400 animate-typing-dot" />
                       <span
                         className="w-2 h-2 rounded-full bg-cyan-400 animate-typing-dot"
@@ -2978,16 +3082,18 @@ function ChatWorkspace() {
                         className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 text-xs font-bold flex items-center gap-1 transition cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>إلغاء</span>
+                        <span>{t('msg.cancelBtn')}</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={stopAndSendVoiceRecording}
-                        className="px-4 py-2 rounded-xl bg-gradient-to-l from-cyan-400 to-teal-400 active:scale-95 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-lg shadow-cyan-500/20 transition cursor-pointer"
+                        className={`px-4 py-2 rounded-xl ${
+                          isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                        } from-cyan-400 to-teal-400 active:scale-95 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-lg shadow-cyan-500/20 transition cursor-pointer`}
                       >
                         <Square className="w-3.5 h-3.5 fill-current" />
-                        <span>إرسال الصوت</span>
+                        <span>{t('msg.sendVoiceBtn')}</span>
                       </button>
                     </div>
                   </div>
@@ -3006,14 +3112,14 @@ function ChatWorkspace() {
                         onClick={handleSendPatientLocation}
                         disabled={!activeUser?.id || sendingLocation}
                         className="h-11 px-3 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 disabled:opacity-40"
-                        title="إرسال موقعي الجغرافي الحالي للمندوب"
+                        title={t('msg.sendMyLocationTitle')}
                       >
                         {sendingLocation ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
                         ) : (
                           <>
                             <MapPin className="w-4 h-4" />
-                            <span className="hidden sm:inline">موقعي</span>
+                            <span className="hidden sm:inline">{t('msg.myLocationBtn')}</span>
                           </>
                         )}
                       </button>
@@ -3025,7 +3131,7 @@ function ChatWorkspace() {
                       onClick={startVoiceRecording}
                       disabled={!activeUser?.id || uploadingAudio}
                       className="h-11 w-11 rounded-2xl bg-slate-800 hover:bg-cyan-500/20 active:scale-95 border border-slate-700 hover:border-cyan-400/50 text-cyan-300 flex items-center justify-center transition cursor-pointer shrink-0 disabled:opacity-40"
-                      title="تسجيل رسالة صوتية"
+                      title={t('msg.recordVoiceTitle')}
                     >
                       {uploadingAudio ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -3046,21 +3152,23 @@ function ChatWorkspace() {
                           handleSendMessage();
                         }
                       }}
-                      placeholder="اكتب رسالتك هنا... (Enter للإرسال)"
+                      placeholder={t('msg.inputPlaceholder')}
                       className="flex-1 min-w-0 resize-none max-h-28 bg-slate-900 border border-slate-700/90 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3 px-4 text-xs sm:text-sm text-white outline-none transition disabled:opacity-40"
                     />
 
                     <button
                       type="submit"
                       disabled={!activeUser?.id || !draftText.trim() || sending}
-                      className="h-11 px-4 sm:px-5 rounded-2xl bg-gradient-to-l from-cyan-400 to-teal-400 hover:opacity-95 active:scale-95 disabled:opacity-40 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 transition cursor-pointer shrink-0"
+                      className={`h-11 px-4 sm:px-5 rounded-2xl ${
+                        isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                      } from-cyan-400 to-teal-400 hover:opacity-95 active:scale-95 disabled:opacity-40 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 transition cursor-pointer shrink-0`}
                     >
                       {sending ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
                         <>
                           <Send className="w-4 h-4" />
-                          <span className="hidden sm:inline">إرسال</span>
+                          <span className="hidden sm:inline">{t('msg.sendBtn')}</span>
                         </>
                       )}
                     </button>
@@ -3075,16 +3183,19 @@ function ChatWorkspace() {
   );
 }
 
+function MessagesSuspenseFallback() {
+  const { dir, t } = useLanguage();
+  return (
+    <div dir={dir} className="min-h-[60vh] flex items-center justify-center gap-3">
+      <Loader2 className="w-7 h-7 text-cyan-400 animate-spin" />
+      <span className="text-xs font-bold text-slate-400">{t('msg.openingRoom')}</span>
+    </div>
+  );
+}
+
 export default function MessagesPage() {
   return (
-    <Suspense
-      fallback={
-        <div dir="rtl" className="min-h-[60vh] flex items-center justify-center gap-3">
-          <Loader2 className="w-7 h-7 text-cyan-400 animate-spin" />
-          <span className="text-xs font-bold text-slate-400">جاري فتح غرفة المحادثة...</span>
-        </div>
-      }
-    >
+    <Suspense fallback={<MessagesSuspenseFallback />}>
       <ChatWorkspace />
     </Suspense>
   );

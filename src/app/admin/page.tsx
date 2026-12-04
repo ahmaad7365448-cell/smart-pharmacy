@@ -44,13 +44,14 @@ import {
   Ban,
 } from 'lucide-react';
 import { useUserRole } from '@/lib/useUserRole';
+import { useLanguage } from '@/context/LanguageContext';
 
 type AdminMainSection = 'couriers' | 'orders' | 'chats' | 'users';
 type CourierVerificationStatus = 'pending' | 'approved' | 'rejected';
 
 interface RawDocumentField {
   key: string;
-  label: string;
+  labelKey: string;
   rawUrl: string;
 }
 
@@ -70,7 +71,7 @@ interface UserProfileRecord {
   address: string;
   role: string;
   kimlik_number: string;
-  vehicle_type: string;
+  raw_vehicle_type: string;
   plate_number: string;
   raw_documents: RawDocumentField[];
   status: CourierVerificationStatus;
@@ -109,18 +110,18 @@ interface AdminMessageRecord {
   created_at: string;
 }
 
-const KNOWN_DOCUMENT_COLUMNS: { keys: string[]; label: string }[] = [
+const KNOWN_DOCUMENT_COLUMNS: { keys: string[]; labelKey: string }[] = [
   {
     keys: ['id_document_url', 'id_card_url', 'identity_url', 'kimlik_url', 'document_url'],
-    label: 'بطاقة الهوية / الكيملك',
+    labelKey: 'admin.docIdCard',
   },
   {
     keys: ['id_front_url', 'id_card_front_url'],
-    label: 'الهوية / الكيملك (الوجه الأمامي)',
+    labelKey: 'admin.docIdFront',
   },
   {
     keys: ['id_back_url', 'id_card_back_url'],
-    label: 'الهوية / الكيملك (الوجه الخلفي)',
+    labelKey: 'admin.docIdBack',
   },
   {
     keys: [
@@ -129,15 +130,15 @@ const KNOWN_DOCUMENT_COLUMNS: { keys: string[]; label: string }[] = [
       'driving_license_url',
       'ehliyet_url',
     ],
-    label: 'رخصة القيادة',
+    labelKey: 'admin.docDriverLicense',
   },
   {
     keys: ['vehicle_document_url', 'vehicle_photo_url', 'ruhsat_url'],
-    label: 'وثيقة / صورة المركبة',
+    labelKey: 'admin.docVehicle',
   },
   {
     keys: ['selfie_url', 'photo_url', 'avatar_url'],
-    label: 'الصورة الشخصية',
+    labelKey: 'admin.docSelfie',
   },
 ];
 
@@ -235,17 +236,6 @@ function getAuthenticatedSupabase() {
   });
 }
 
-function formatVehicleLabel(rawVehicle?: string | null): string {
-  const val = (rawVehicle || '').trim();
-  if (!val) return 'دراجة نارية / مركبة معتمدة';
-  const lower = val.toLowerCase();
-  if (lower === 'motorcycle' || lower === 'motorbike') return 'دراجة نارية (Motorcycle)';
-  if (lower === 'car' || lower === 'auto') return 'سيارة (Car)';
-  if (lower === 'bicycle' || lower === 'bike') return 'دراجة هوائية (Bicycle)';
-  if (lower === 'scooter') return 'سكوتر (Scooter)';
-  return val;
-}
-
 function extractRawDocuments(raw: Record<string, any>): RawDocumentField[] {
   const docs: RawDocumentField[] = [];
   const usedKeys = new Set<string>();
@@ -255,7 +245,7 @@ function extractRawDocuments(raw: Record<string, any>): RawDocumentField[] {
     for (const key of group.keys) {
       const val = typeof raw[key] === 'string' ? raw[key].trim() : '';
       if (val && !seenValues.has(val)) {
-        docs.push({ key, label: group.label, rawUrl: val });
+        docs.push({ key, labelKey: group.labelKey, rawUrl: val });
         usedKeys.add(key);
         seenValues.add(val);
       }
@@ -271,7 +261,7 @@ function extractRawDocuments(raw: Record<string, any>): RawDocumentField[] {
     if (/(doc|card|license|kimlik|ehliyet|id_|photo|image)/i.test(key) && !/number/i.test(key)) {
       docs.push({
         key,
-        label: 'وثيقة مرفقة',
+        labelKey: 'admin.docAttached',
         rawUrl: trimmed,
       });
       seenValues.add(trimmed);
@@ -308,7 +298,7 @@ function normalizeProfileRow(raw: Record<string, any>): UserProfileRecord {
 
   return {
     id: String(raw.id),
-    full_name: raw.full_name || raw.name || 'مستخدم مسجّل',
+    full_name: raw.full_name || raw.name || '',
     email: raw.email || '',
     phone: raw.phone || raw.phone_number || '',
     city: raw.city || 'Bursa',
@@ -316,27 +306,13 @@ function normalizeProfileRow(raw: Record<string, any>): UserProfileRecord {
     address: raw.address || '',
     role: rawRole,
     kimlik_number: raw.kimlik_number || raw.identity_number || '',
-    vehicle_type: formatVehicleLabel(raw.vehicle_type),
+    raw_vehicle_type: String(raw.vehicle_type || '').trim(),
     plate_number: raw.plate_number || raw.license_plate || '',
     raw_documents: extractRawDocuments(raw),
     status,
     rejection_reason: raw.rejection_reason || '',
     created_at: raw.created_at || new Date().toISOString(),
   };
-}
-
-function formatArabicDate(iso: string): string {
-  try {
-    return new Intl.DateTimeFormat('ar-EG', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(new Date(iso));
-  } catch {
-    return '';
-  }
 }
 
 function isPdfDocument(url: string): boolean {
@@ -362,10 +338,43 @@ function parseSupabaseStorageUrl(url: string): { bucket: string; path: string } 
 }
 
 export default function AdminCommandCenterPage() {
+  const { t, dir, isRTL } = useLanguage();
   const supabase = useMemo(() => getAuthenticatedSupabase(), []);
   const { user, role, loading: authLoading } = useUserRole();
 
   const isAdmin = role === 'admin' || role === 'super_admin';
+
+  // دوال تنسيق ديناميكية حسب اللغة المختارة
+  const formatVehicleLabel = useCallback(
+    (rawVehicle?: string | null): string => {
+      const val = (rawVehicle || '').trim();
+      if (!val) return t('admin.vehicleDefault');
+      const lower = val.toLowerCase();
+      if (lower === 'motorcycle' || lower === 'motorbike') return t('admin.vehicleMotorcycle');
+      if (lower === 'car' || lower === 'auto') return t('admin.vehicleCar');
+      if (lower === 'bicycle' || lower === 'bike') return t('admin.vehicleBicycle');
+      if (lower === 'scooter') return t('admin.vehicleScooter');
+      return val;
+    },
+    [t]
+  );
+
+  const formatLocalDate = useCallback(
+    (iso: string): string => {
+      try {
+        return new Intl.DateTimeFormat(t('admin.dateLocale'), {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(new Date(iso));
+      } catch {
+        return '';
+      }
+    },
+    [t]
+  );
 
   // القسم النشط في لوحة الإدارة
   const [activeSection, setActiveSection] = useState<AdminMainSection>('couriers');
@@ -450,15 +459,6 @@ export default function AdminCommandCenterPage() {
     return null;
   }, [supabase]);
 
-  // خريطة سريعة للبحث عن اسم/هاتف أي مستخدم عبر المعرف ID
-  const profileMap = useMemo(() => {
-    const map = new Map<string, UserProfileRecord>();
-    for (const p of allProfiles) {
-      map.set(p.id, p);
-    }
-    return map;
-  }, [allProfiles]);
-
   // جلب جميع الحسابات (مناديب ومرضى)
   const fetchAllProfiles = useCallback(
     async (silent = false) => {
@@ -472,19 +472,23 @@ export default function AdminCommandCenterPage() {
 
         if (error) {
           if (!silent) {
-            showToast('error', `تعذر جلب سجل الحسابات: ${error.message}`);
+            showToast('error', t('admin.errFetchProfiles', { message: error.message }));
           }
           return [] as UserProfileRecord[];
         }
 
-        const normalized = (data || []).map(normalizeProfileRow);
+        const normalized = (data || []).map((row) => {
+          const item = normalizeProfileRow(row);
+          if (!item.full_name) item.full_name = t('admin.registeredUser');
+          return item;
+        });
         setAllProfiles(normalized);
         return normalized;
       } finally {
         if (!silent) setLoadingProfiles(false);
       }
     },
-    [ensureAuthenticatedClient, showToast, supabase]
+    [ensureAuthenticatedClient, showToast, supabase, t]
   );
 
   // جلب جميع طلبات الأدوية في النظام
@@ -513,7 +517,10 @@ export default function AdminCommandCenterPage() {
                 tableName,
                 userId: uid,
                 patientName:
-                  row.patient_name || row.full_name || pInfo?.full_name || 'مريض مسجّل',
+                  row.patient_name ||
+                  row.full_name ||
+                  pInfo?.full_name ||
+                  t('admin.registeredPatient'),
                 patientPhone: row.phone || row.patient_phone || pInfo?.phone || '',
                 courierId: cid,
                 courierName: row.courier_name || cInfo?.full_name || '',
@@ -522,7 +529,7 @@ export default function AdminCommandCenterPage() {
                   row.drug_name ||
                   row.medicine_name ||
                   row.title ||
-                  'وصفة طبية / طلب دواء',
+                  t('admin.defaultMedicationTitle'),
                 notes: row.notes || row.description || row.prescription_code || '',
                 city: row.city || pInfo?.city || 'Bursa',
                 district: row.district || pInfo?.district || '',
@@ -545,7 +552,7 @@ export default function AdminCommandCenterPage() {
         if (!silent) setLoadingOrders(false);
       }
     },
-    [ensureAuthenticatedClient, supabase]
+    [ensureAuthenticatedClient, supabase, t]
   );
 
   // جلب جميع المحادثات والرسائل في النظام لمراقبتها
@@ -581,12 +588,16 @@ export default function AdminCommandCenterPage() {
                 requestId: reqId,
                 senderId: sId,
                 senderName:
-                  row.sender_name || sInfo?.full_name || (sId ? `مستخدم (${sId.slice(0, 6)})` : 'مرسل'),
+                  row.sender_name ||
+                  sInfo?.full_name ||
+                  (sId ? t('admin.userWithId', { id: sId.slice(0, 6) }) : t('admin.senderFallback')),
                 receiverId: rId,
                 receiverName:
                   row.receiver_name ||
                   rInfo?.full_name ||
-                  (rId ? `مستخدم (${rId.slice(0, 6)})` : 'مستلم'),
+                  (rId
+                    ? t('admin.userWithId', { id: rId.slice(0, 6) })
+                    : t('admin.receiverFallback')),
                 content: String(row.content || row.message || row.text || row.body || ''),
                 created_at: row.created_at || new Date().toISOString(),
               };
@@ -599,7 +610,7 @@ export default function AdminCommandCenterPage() {
         if (!silent) setLoadingMessages(false);
       }
     },
-    [ensureAuthenticatedClient, supabase]
+    [ensureAuthenticatedClient, supabase, t]
   );
 
   const loadAllAdminData = useCallback(
@@ -659,7 +670,7 @@ export default function AdminCommandCenterPage() {
       .filter((d) => /^(https?:|data:|blob:)/i.test(d.rawUrl))
       .map((d) => ({
         key: d.key,
-        label: d.label,
+        label: t(d.labelKey),
         url: d.rawUrl,
       }));
     setResolvedDocs(immediate);
@@ -716,7 +727,7 @@ export default function AdminCommandCenterPage() {
             seenResolved.add(resolvedUrl);
             finalItems.push({
               key: doc.key,
-              label: doc.label,
+              label: t(doc.labelKey),
               url: resolvedUrl,
             });
           }
@@ -767,7 +778,7 @@ export default function AdminCommandCenterPage() {
     return () => {
       cancelled = true;
     };
-  }, [ensureAuthenticatedClient, inspectProfile, supabase]);
+  }, [ensureAuthenticatedClient, inspectProfile, supabase, t]);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -816,7 +827,10 @@ export default function AdminCommandCenterPage() {
         .single();
 
       if (readErr || !currentRow) {
-        showToast('error', `تعذر الوصول لملف الحساب: ${readErr?.message || 'غير موجود'}`);
+        showToast(
+          'error',
+          t('admin.errAccessProfile', { message: readErr?.message || t('admin.notFound') })
+        );
         return;
       }
 
@@ -832,10 +846,7 @@ export default function AdminCommandCenterPage() {
       }
 
       if (Object.keys(payload).length === 0) {
-        showToast(
-          'error',
-          'أعمدة الاعتماد غير موجودة في جدول profiles — نفّذ كود SQL في الأسفل أولاً.'
-        );
+        showToast('error', t('admin.errMissingApprovalCols'));
         setShowSqlHelper(true);
         return;
       }
@@ -847,16 +858,13 @@ export default function AdminCommandCenterPage() {
         .select('id');
 
       if (updateErr) {
-        showToast('error', `تعذر تحديث حالة الحساب: ${updateErr.message}`);
+        showToast('error', t('admin.errUpdateStatus', { message: updateErr.message }));
         setShowSqlHelper(true);
         return;
       }
 
       if (!updatedRows || updatedRows.length === 0) {
-        showToast(
-          'error',
-          'تم منع التحديث بواسطة سياسة الأمان (RLS) — افتح لوحة SQL بالأسفل وفعّل صلاحية الإدارة.'
-        );
+        showToast('error', t('admin.errRlsBlocked'));
         setShowSqlHelper(true);
         return;
       }
@@ -886,9 +894,9 @@ export default function AdminCommandCenterPage() {
       }
 
       const messagesMap: Record<CourierVerificationStatus, string> = {
-        approved: 'تم اعتماد وتفعيل الحساب بنجاح.',
-        rejected: 'تم رفض / إيقاف الحساب وتحديث السجل.',
-        pending: 'تمت إعادة الملف إلى قائمة التدقيق والمراجعة.',
+        approved: t('admin.toastAccountApproved'),
+        rejected: t('admin.toastAccountRejected'),
+        pending: t('admin.toastAccountPending'),
       };
       showToast('success', messagesMap[nextStatus]);
       await fetchAllProfiles(true);
@@ -900,11 +908,11 @@ export default function AdminCommandCenterPage() {
   // حذف حساب مزيف من جدول profiles
   async function handleDeleteFakeProfile(target: UserProfileRecord) {
     if (target.id === user?.id) {
-      showToast('error', 'لا يمكن حذف حساب الإدارة الحالي.');
+      showToast('error', t('admin.errCannotDeleteCurrentAdmin'));
       return;
     }
     const confirmed = window.confirm(
-      `هل أنت متأكد من حذف الحساب المزيف "${target.full_name}" نهائياً من النظام؟`
+      t('admin.confirmDeleteProfile', { name: target.full_name })
     );
     if (!confirmed) return;
 
@@ -913,13 +921,13 @@ export default function AdminCommandCenterPage() {
       await ensureAuthenticatedClient();
       const { error } = await supabase.from('profiles').delete().eq('id', target.id);
       if (error) {
-        showToast('error', `تعذر حذف الحساب: ${error.message}`);
+        showToast('error', t('admin.errDeleteProfile', { message: error.message }));
         setShowSqlHelper(true);
         return;
       }
       setAllProfiles((prev) => prev.filter((p) => p.id !== target.id));
       if (inspectProfile?.id === target.id) setInspectProfile(null);
-      showToast('success', `تم حذف الحساب "${target.full_name}" بنجاح.`);
+      showToast('success', t('admin.toastDeleteProfileSuccess', { name: target.full_name }));
     } finally {
       setActionLoadingId(null);
     }
@@ -936,7 +944,7 @@ export default function AdminCommandCenterPage() {
         .eq('id', order.id);
 
       if (error) {
-        showToast('error', `تعذر تحديث حالة الطلب: ${error.message}`);
+        showToast('error', t('admin.errUpdateOrderStatus', { message: error.message }));
         setShowSqlHelper(true);
         return;
       }
@@ -944,7 +952,7 @@ export default function AdminCommandCenterPage() {
       setOrders((prev) =>
         prev.map((o) => (o.id === order.id ? { ...o, status: nextStatus } : o))
       );
-      showToast('success', 'تم تحديث حالة طلب الدواء بنجاح.');
+      showToast('success', t('admin.toastUpdateOrderSuccess'));
     } finally {
       setActionLoadingId(null);
     }
@@ -952,7 +960,7 @@ export default function AdminCommandCenterPage() {
 
   // حذف رسالة مخالفة من المحادثات
   async function handleDeleteMessage(msg: AdminMessageRecord) {
-    const confirmed = window.confirm('هل تريد حذف هذه الرسالة نهائياً؟');
+    const confirmed = window.confirm(t('admin.confirmDeleteMessage'));
     if (!confirmed) return;
 
     setActionLoadingId(msg.id);
@@ -960,12 +968,12 @@ export default function AdminCommandCenterPage() {
       await ensureAuthenticatedClient();
       const { error } = await supabase.from(msg.tableName).delete().eq('id', msg.id);
       if (error) {
-        showToast('error', `تعذر حذف الرسالة: ${error.message}`);
+        showToast('error', t('admin.errDeleteMessage', { message: error.message }));
         setShowSqlHelper(true);
         return;
       }
       setMessages((prev) => prev.filter((m) => m.id !== msg.id));
-      showToast('success', 'تم حذف الرسالة بنجاح.');
+      showToast('success', t('admin.toastDeleteMessageSuccess'));
     } finally {
       setActionLoadingId(null);
     }
@@ -1049,7 +1057,9 @@ export default function AdminCommandCenterPage() {
         map.set(msg.threadKey, {
           threadKey: msg.threadKey,
           title: `${msg.senderName} ↔ ${msg.receiverName}`,
-          subtitle: msg.requestId ? `طلب رقم #${msg.requestId.slice(0, 6)}` : 'محادثة مباشرة',
+          subtitle: msg.requestId
+            ? t('admin.orderNumberShort', { id: msg.requestId.slice(0, 6) })
+            : t('admin.directChat'),
           lastMessage: msg.content,
           lastTime: msg.created_at,
           items: [msg],
@@ -1068,16 +1078,16 @@ export default function AdminCommandCenterPage() {
     const q = chatSearchQuery.trim().toLowerCase();
     if (!q) return list;
     return list.filter(
-      (t) =>
-        t.title.toLowerCase().includes(q) ||
-        t.items.some((m) => m.content.toLowerCase().includes(q))
+      (th) =>
+        th.title.toLowerCase().includes(q) ||
+        th.items.some((m) => m.content.toLowerCase().includes(q))
     );
-  }, [chatSearchQuery, messages]);
+  }, [chatSearchQuery, messages, t]);
 
   const activeThread = useMemo(() => {
     if (chatThreads.length === 0) return null;
     if (selectedThreadKey) {
-      return chatThreads.find((t) => t.threadKey === selectedThreadKey) || chatThreads[0];
+      return chatThreads.find((th) => th.threadKey === selectedThreadKey) || chatThreads[0];
     }
     return chatThreads[0];
   }, [chatThreads, selectedThreadKey]);
@@ -1112,22 +1122,22 @@ export default function AdminCommandCenterPage() {
 
   function handleExportCsv() {
     const headers = [
-      'الاسم الكامل',
-      'رقم الهاتف',
-      'البريد الإلكتروني',
-      'الولاية',
-      'المنطقة',
-      'العنوان',
-      'رقم الكيملك',
-      'المركبة',
-      'الحالة',
-      'ملاحظات / سبب الرفض',
-      'تاريخ التسجيل',
+      t('admin.csvFullName'),
+      t('admin.csvPhone'),
+      t('admin.csvEmail'),
+      t('admin.csvCity'),
+      t('admin.csvDistrict'),
+      t('admin.csvAddress'),
+      t('admin.csvKimlik'),
+      t('admin.csvVehicle'),
+      t('admin.csvStatus'),
+      t('admin.csvRejectionReason'),
+      t('admin.csvCreatedAt'),
     ];
     const statusLabels: Record<CourierVerificationStatus, string> = {
-      pending: 'بانتظار التدقيق',
-      approved: 'معتمد ونشط',
-      rejected: 'مرفوض / موقوف',
+      pending: t('admin.statusPending'),
+      approved: t('admin.statusApproved'),
+      rejected: t('admin.statusRejected'),
     };
 
     const escapeCsv = (val: string) => `"${String(val || '').replace(/"/g, '""')}"`;
@@ -1140,10 +1150,10 @@ export default function AdminCommandCenterPage() {
       escapeCsv(c.district),
       escapeCsv(c.address),
       escapeCsv(c.kimlik_number),
-      escapeCsv(c.vehicle_type),
+      escapeCsv(formatVehicleLabel(c.raw_vehicle_type)),
       escapeCsv(statusLabels[c.status]),
       escapeCsv(c.rejection_reason),
-      escapeCsv(formatArabicDate(c.created_at)),
+      escapeCsv(formatLocalDate(c.created_at)),
     ]);
 
     const csv = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
@@ -1157,7 +1167,7 @@ export default function AdminCommandCenterPage() {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 
-    showToast('success', 'تم تصدير سجل المناديب بصيغة CSV بنجاح.');
+    showToast('success', t('admin.toastCsvExported'));
   }
 
   function renderStatusBadge(status: CourierVerificationStatus) {
@@ -1165,7 +1175,7 @@ export default function AdminCommandCenterPage() {
       return (
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[11px] font-black whitespace-nowrap">
           <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>معتمد ونشط</span>
+          <span>{t('admin.statusApproved')}</span>
         </span>
       );
     }
@@ -1173,24 +1183,24 @@ export default function AdminCommandCenterPage() {
       return (
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-400/40 text-rose-300 text-[11px] font-black whitespace-nowrap">
           <XCircle className="w-3.5 h-3.5" />
-          <span>مرفوض / موقوف</span>
+          <span>{t('admin.statusRejected')}</span>
         </span>
       );
     }
     return (
       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-black whitespace-nowrap">
         <Clock className="w-3.5 h-3.5" />
-        <span>بانتظار التدقيق</span>
+        <span>{t('admin.statusPending')}</span>
       </span>
     );
   }
 
   if (authLoading) {
     return (
-      <div dir="rtl" className="min-h-[60vh] flex flex-col items-center justify-center gap-3">
+      <div dir={dir} className="min-h-[60vh] flex flex-col items-center justify-center gap-3">
         <Loader2 className="w-8 h-8 text-cyan-400 animate-spin" />
         <p className="text-xs sm:text-sm font-bold text-slate-400">
-          جاري التحقق من صلاحيات القيادة والإدارة...
+          {t('admin.verifyingPermissions')}
         </p>
       </div>
     );
@@ -1199,21 +1209,19 @@ export default function AdminCommandCenterPage() {
   if (!isAdmin) {
     return (
       <div
-        dir="rtl"
+        dir={dir}
         className="max-w-lg mx-auto my-16 p-8 rounded-[2rem] bg-[#080e1c] border border-rose-400/35 text-center space-y-4"
       >
         <div className="w-14 h-14 rounded-2xl bg-rose-500/15 border border-rose-400/40 text-rose-300 flex items-center justify-center mx-auto">
           <Lock className="w-7 h-7" />
         </div>
-        <h1 className="text-xl font-black text-white">منطقة مخصصة للإدارة العليا فقط</h1>
-        <p className="text-xs sm:text-sm text-slate-400">
-          لا يملك حسابك صلاحية الوصول إلى مركز القيادة وإدارة المنظومة.
-        </p>
+        <h1 className="text-xl font-black text-white">{t('admin.restrictedTitle')}</h1>
+        <p className="text-xs sm:text-sm text-slate-400">{t('admin.restrictedDesc')}</p>
         <Link
           href="/"
           className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-cyan-500/20 border border-cyan-400/45 text-cyan-200 text-xs font-black"
         >
-          <span>العودة للصفحة الرئيسية</span>
+          <span>{t('admin.backHomeBtn')}</span>
         </Link>
       </div>
     );
@@ -1223,12 +1231,14 @@ export default function AdminCommandCenterPage() {
     lightboxIndex !== null && resolvedDocs[lightboxIndex] ? resolvedDocs[lightboxIndex] : null;
 
   return (
-    <div dir="rtl" className="max-w-7xl mx-auto py-4 sm:py-8 space-y-6 pb-20">
+    <div dir={dir} className="max-w-7xl mx-auto py-4 sm:py-8 space-y-6 pb-20">
       {/* إشعار تنفيذ العمليات */}
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-6 left-6 z-50 max-w-md flex items-center gap-2.5 px-5 py-3.5 rounded-2xl border text-xs sm:text-sm font-black shadow-2xl ${
+          className={`fixed bottom-6 ${
+            isRTL ? 'left-6' : 'right-6'
+          } z-50 max-w-md flex items-center gap-2.5 px-5 py-3.5 rounded-2xl border text-xs sm:text-sm font-black shadow-2xl ${
             toast.type === 'success'
               ? 'bg-[#080e1c] border-emerald-400/50 text-emerald-200'
               : 'bg-[#080e1c] border-rose-400/50 text-rose-200'
@@ -1259,7 +1269,10 @@ export default function AdminCommandCenterPage() {
                 {activeLightboxDoc.label}
               </span>
               {resolvedDocs.length > 1 && lightboxIndex !== null && (
-                <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 text-[11px] font-black">
+                <span
+                  dir="ltr"
+                  className="px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 text-[11px] font-black"
+                >
                   {lightboxIndex + 1} / {resolvedDocs.length}
                 </span>
               )}
@@ -1271,18 +1284,21 @@ export default function AdminCommandCenterPage() {
                   <button
                     type="button"
                     onClick={() => setZoomLevel((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
-                    title="تصغير"
+                    title={t('admin.zoomOutTitle')}
                     className="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 cursor-pointer"
                   >
                     <ZoomOut className="w-4 h-4" />
                   </button>
-                  <span className="text-xs font-black text-cyan-300 min-w-[44px] text-center tabular-nums">
+                  <span
+                    dir="ltr"
+                    className="text-xs font-black text-cyan-300 min-w-[44px] text-center tabular-nums"
+                  >
                     {Math.round(zoomLevel * 100)}%
                   </span>
                   <button
                     type="button"
                     onClick={() => setZoomLevel((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
-                    title="تكبير"
+                    title={t('admin.zoomInTitle')}
                     className="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 cursor-pointer"
                   >
                     <ZoomIn className="w-4 h-4" />
@@ -1290,11 +1306,11 @@ export default function AdminCommandCenterPage() {
                   <button
                     type="button"
                     onClick={() => setRotationDeg((r) => (r + 90) % 360)}
-                    title="تدوير 90 درجة"
+                    title={t('admin.rotateTitle')}
                     className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 text-xs font-bold cursor-pointer"
                   >
                     <RotateCw className="w-4 h-4" />
-                    <span className="hidden sm:inline">تدوير</span>
+                    <span className="hidden sm:inline">{t('admin.rotateBtn')}</span>
                   </button>
                 </>
               )}
@@ -1306,7 +1322,7 @@ export default function AdminCommandCenterPage() {
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-xs font-black"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
-                <span>فتح مستقل</span>
+                <span>{t('admin.openStandaloneBtn')}</span>
               </a>
 
               <button
@@ -1332,9 +1348,15 @@ export default function AdminCommandCenterPage() {
                     setRotationDeg(0);
                     setLightboxIndex((lightboxIndex - 1 + resolvedDocs.length) % resolvedDocs.length);
                   }}
-                  className="fixed right-6 top-1/2 -translate-y-1/2 z-10 p-3 rounded-2xl bg-[#080e1c]/90 hover:bg-cyan-500/20 border border-cyan-400/40 text-white shadow-xl cursor-pointer"
+                  className={`fixed ${
+                    isRTL ? 'right-6' : 'left-6'
+                  } top-1/2 -translate-y-1/2 z-10 p-3 rounded-2xl bg-[#080e1c]/90 hover:bg-cyan-500/20 border border-cyan-400/40 text-white shadow-xl cursor-pointer`}
                 >
-                  <ChevronRight className="w-5 h-5" />
+                  {isRTL ? (
+                    <ChevronRight className="w-5 h-5" />
+                  ) : (
+                    <ChevronLeft className="w-5 h-5" />
+                  )}
                 </button>
                 <button
                   type="button"
@@ -1343,9 +1365,15 @@ export default function AdminCommandCenterPage() {
                     setRotationDeg(0);
                     setLightboxIndex((lightboxIndex + 1) % resolvedDocs.length);
                   }}
-                  className="fixed left-6 top-1/2 -translate-y-1/2 z-10 p-3 rounded-2xl bg-[#080e1c]/90 hover:bg-cyan-500/20 border border-cyan-400/40 text-white shadow-xl cursor-pointer"
+                  className={`fixed ${
+                    isRTL ? 'left-6' : 'right-6'
+                  } top-1/2 -translate-y-1/2 z-10 p-3 rounded-2xl bg-[#080e1c]/90 hover:bg-cyan-500/20 border border-cyan-400/40 text-white shadow-xl cursor-pointer`}
                 >
-                  <ChevronLeft className="w-5 h-5" />
+                  {isRTL ? (
+                    <ChevronLeft className="w-5 h-5" />
+                  ) : (
+                    <ChevronRight className="w-5 h-5" />
+                  )}
                 </button>
               </>
             )}
@@ -1385,8 +1413,8 @@ export default function AdminCommandCenterPage() {
               <div>
                 <div className="text-xs font-extrabold text-amber-300">
                   {inspectProfile.role === 'courier'
-                    ? 'ملف التدقيق والاعتماد الأمني للمندوب'
-                    : 'فحص بيانات حساب المستخدم'}
+                    ? t('admin.inspectCourierHeader')
+                    : t('admin.inspectUserHeader')}
                 </div>
                 <h3 className="text-lg sm:text-xl font-black text-white mt-0.5">
                   {inspectProfile.full_name}
@@ -1403,7 +1431,7 @@ export default function AdminCommandCenterPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="p-3.5 rounded-2xl bg-[#050912] border border-white/10 space-y-1">
-                <span className="text-slate-400 block">رقم الهاتف للتواصل</span>
+                <span className="text-slate-400 block">{t('admin.contactPhoneLabel')}</span>
                 {inspectProfile.phone ? (
                   <a
                     href={`tel:${inspectProfile.phone}`}
@@ -1414,19 +1442,24 @@ export default function AdminCommandCenterPage() {
                     <span>{inspectProfile.phone}</span>
                   </a>
                 ) : (
-                  <span className="text-rose-300 font-bold">غير مسجل (تنبيه!)</span>
+                  <span className="text-rose-300 font-bold">{t('admin.unregisteredAlert')}</span>
                 )}
               </div>
 
               <div className="p-3.5 rounded-2xl bg-[#050912] border border-white/10 space-y-1">
-                <span className="text-slate-400 block">البريد الإلكتروني</span>
-                <span dir="ltr" className="font-bold text-white block truncate text-right">
+                <span className="text-slate-400 block">{t('admin.emailLabel')}</span>
+                <span
+                  dir="ltr"
+                  className={`font-bold text-white block truncate ${
+                    isRTL ? 'text-right' : 'text-left'
+                  }`}
+                >
                   {inspectProfile.email || '—'}
                 </span>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-[#050912] border border-white/10 space-y-1">
-                <span className="text-slate-400 block">الولاية والمنطقة</span>
+                <span className="text-slate-400 block">{t('admin.cityDistrictLabel')}</span>
                 <span className="font-black text-white">
                   {inspectProfile.city}
                   {inspectProfile.district ? ` • ${inspectProfile.district}` : ''}
@@ -1436,21 +1469,23 @@ export default function AdminCommandCenterPage() {
               {inspectProfile.role === 'courier' && (
                 <>
                   <div className="p-3.5 rounded-2xl bg-[#050912] border border-white/10 space-y-1">
-                    <span className="text-slate-400 block">رقم الكيملك / الهوية</span>
+                    <span className="text-slate-400 block">{t('admin.kimlikNumberLabel')}</span>
                     <span dir="ltr" className="font-mono font-black text-amber-300 text-sm">
-                      {inspectProfile.kimlik_number || 'غير مسجل'}
+                      {inspectProfile.kimlik_number || t('admin.notRegistered')}
                     </span>
                   </div>
 
                   <div className="p-3.5 rounded-2xl bg-[#050912] border border-white/10 space-y-1">
-                    <span className="text-slate-400 block">وسيلة التوصيل</span>
-                    <span className="font-bold text-slate-200">{inspectProfile.vehicle_type}</span>
+                    <span className="text-slate-400 block">{t('admin.vehicleTypeLabel')}</span>
+                    <span className="font-bold text-slate-200">
+                      {formatVehicleLabel(inspectProfile.raw_vehicle_type)}
+                    </span>
                   </div>
 
                   <div className="p-3.5 rounded-2xl bg-[#050912] border border-white/10 space-y-1">
-                    <span className="text-slate-400 block">العنوان التفصيلي</span>
+                    <span className="text-slate-400 block">{t('admin.detailedAddressLabel')}</span>
                     <span className="font-bold text-slate-200">
-                      {inspectProfile.address || 'غير مسجل'}
+                      {inspectProfile.address || t('admin.notRegistered')}
                     </span>
                   </div>
                 </>
@@ -1462,12 +1497,12 @@ export default function AdminCommandCenterPage() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-xs font-black text-cyan-300">
                   <ImageIcon className="w-4 h-4" />
-                  <span>الوثائق والصور المرفقة ({resolvedDocs.length})</span>
+                  <span>{t('admin.attachedDocsTitle', { count: resolvedDocs.length })}</span>
                 </div>
                 {loadingDocs && (
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-400">
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-400" />
-                    <span>جاري تحميل الصور...</span>
+                    <span>{t('admin.loadingImages')}</span>
                   </span>
                 )}
               </div>
@@ -1498,13 +1533,13 @@ export default function AdminCommandCenterPage() {
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-[11px] font-black cursor-pointer"
                             >
                               <ZoomIn className="w-3.5 h-3.5" />
-                              <span>تكبير</span>
+                              <span>{t('admin.zoomBtn')}</span>
                             </button>
                             <a
                               href={doc.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              title="فتح في نافذة جديدة"
+                              title={t('admin.openNewWindowTitle')}
                               className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 hover:text-white"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
@@ -1526,7 +1561,7 @@ export default function AdminCommandCenterPage() {
                             <div className="p-4 text-center space-y-2">
                               <AlertTriangle className="w-6 h-6 text-amber-400 mx-auto" />
                               <p className="text-[11px] text-slate-300 font-bold">
-                                تعذر عرض الصورة مصغرة — اضغط لفتحها مباشرة
+                                {t('admin.thumbnailFailed')}
                               </p>
                               <a
                                 href={doc.url}
@@ -1536,7 +1571,7 @@ export default function AdminCommandCenterPage() {
                                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[11px] font-black"
                               >
                                 <ExternalLink className="w-3 h-3" />
-                                <span>فتح الصورة</span>
+                                <span>{t('admin.openImageBtn')}</span>
                               </a>
                             </div>
                           ) : (
@@ -1549,8 +1584,12 @@ export default function AdminCommandCenterPage() {
                                 }
                                 className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.02]"
                               />
-                              <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-black/75 border border-white/15 text-[10px] font-black text-cyan-200">
-                                اضغط للتكبير والتدوير
+                              <div
+                                className={`absolute bottom-2.5 ${
+                                  isRTL ? 'left-2.5' : 'right-2.5'
+                                } px-2.5 py-1 rounded-lg bg-black/75 border border-white/15 text-[10px] font-black text-cyan-200`}
+                              >
+                                {t('admin.clickToZoomRotate')}
                               </div>
                             </>
                           )}
@@ -1561,14 +1600,14 @@ export default function AdminCommandCenterPage() {
                 </div>
               ) : !loadingDocs ? (
                 <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 text-xs text-slate-400 font-semibold text-center">
-                  لا توجد صور أو وثائق مرفوعة في هذا الملف.
+                  {t('admin.noDocsUploaded')}
                 </div>
               ) : null}
             </div>
 
             {inspectProfile.rejection_reason && (
               <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-400/35 text-xs text-rose-200 font-bold">
-                سبب الرفض / الإيقاف: {inspectProfile.rejection_reason}
+                {t('admin.rejectionReasonPrefix', { reason: inspectProfile.rejection_reason })}
               </div>
             )}
 
@@ -1589,7 +1628,7 @@ export default function AdminCommandCenterPage() {
                     ) : (
                       <CheckCircle2 className="w-4 h-4" />
                     )}
-                    <span>اعتماد وتفعيل</span>
+                    <span>{t('admin.approveActivateBtn')}</span>
                   </button>
                 )}
 
@@ -1601,7 +1640,7 @@ export default function AdminCommandCenterPage() {
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-xs font-black transition cursor-pointer disabled:opacity-50"
                   >
                     <RotateCcw className="w-4 h-4" />
-                    <span>إعادة للتدقيق</span>
+                    <span>{t('admin.returnToReviewBtn')}</span>
                   </button>
                 )}
 
@@ -1618,7 +1657,11 @@ export default function AdminCommandCenterPage() {
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/45 text-rose-200 text-xs font-black transition cursor-pointer disabled:opacity-50"
                   >
                     <XCircle className="w-4 h-4" />
-                    <span>{inspectProfile.status === 'approved' ? 'إيقاف الحساب' : 'رفض'}</span>
+                    <span>
+                      {inspectProfile.status === 'approved'
+                        ? t('admin.suspendAccountBtn')
+                        : t('admin.rejectBtn')}
+                    </span>
                   </button>
                 )}
               </div>
@@ -1638,16 +1681,14 @@ export default function AdminCommandCenterPage() {
             className="w-full max-w-md rounded-[2rem] bg-[#080e1c] border border-rose-400/40 p-6 space-y-4 shadow-2xl"
           >
             <h3 className="text-base sm:text-lg font-black text-white">
-              تأكيد رفض / إيقاف حساب: {rejectTarget.full_name}
+              {t('admin.rejectModalTitle', { name: rejectTarget.full_name })}
             </h3>
-            <p className="text-xs text-slate-400">
-              اكتب سبب الرفض أو الإيقاف لتوثيقه في سجل الإدارة:
-            </p>
+            <p className="text-xs text-slate-400">{t('admin.rejectModalDesc')}</p>
             <textarea
               rows={3}
               value={rejectionReasonInput}
               onChange={(e) => setRejectionReasonInput(e.target.value)}
-              placeholder="مثال: نقص في صورة الكيملك أو حساب غير موثّق..."
+              placeholder={t('admin.rejectModalPlaceholder')}
               className="w-full rounded-2xl bg-[#050912] border border-white/15 focus:border-rose-400 p-3.5 text-xs text-white placeholder:text-slate-500 outline-none"
             />
             <div className="flex items-center justify-end gap-2.5 pt-2">
@@ -1656,7 +1697,7 @@ export default function AdminCommandCenterPage() {
                 onClick={() => setRejectTarget(null)}
                 className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer"
               >
-                إلغاء
+                {t('admin.cancelBtn')}
               </button>
               <button
                 type="button"
@@ -1666,12 +1707,12 @@ export default function AdminCommandCenterPage() {
                   await updateAccountStatus(
                     target.id,
                     'rejected',
-                    rejectionReasonInput.trim() || 'موقوف بقرار إداري'
+                    rejectionReasonInput.trim() || t('admin.defaultAdminSuspensionReason')
                   );
                 }}
                 className="px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-black cursor-pointer"
               >
-                تأكيد الرفض والإيقاف
+                {t('admin.confirmRejectSuspendBtn')}
               </button>
             </div>
           </div>
@@ -1687,21 +1728,19 @@ export default function AdminCommandCenterPage() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-300 text-xs font-extrabold">
                 <ShieldAlert className="w-3.5 h-3.5" />
-                <span>مركز القيادة والرقابة الشاملة</span>
+                <span>{t('admin.commandCenterBadge')}</span>
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-xs font-extrabold">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>مراقبة لحظية نشطة</span>
+                <span>{t('admin.liveMonitoringBadge')}</span>
               </span>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl font-black text-white">
-              لوحة الإدارة المركزية — صيدليتي الذكية
-            </h1>
+            <h1 className="text-2xl sm:text-3xl font-black text-white">{t('admin.mainTitle')}</h1>
 
             {user?.email && (
               <p className="text-xs text-slate-400 font-bold">
-                المسؤول الحالي:{' '}
+                {t('admin.currentAdminLabel')}{' '}
                 <span dir="ltr" className="text-amber-300 font-extrabold">
                   {user.email}
                 </span>
@@ -1716,7 +1755,7 @@ export default function AdminCommandCenterPage() {
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-slate-200 text-xs font-black transition cursor-pointer"
             >
               <Download className="w-4 h-4 text-cyan-400" />
-              <span>تصدير CSV</span>
+              <span>{t('admin.exportCsvBtn')}</span>
             </button>
 
             <button
@@ -1725,20 +1764,20 @@ export default function AdminCommandCenterPage() {
                 setRefreshing(true);
                 await loadAllAdminData(true);
                 setRefreshing(false);
-                showToast('success', 'تم تحديث جميع البيانات والمحادثات والطلبات.');
+                showToast('success', t('admin.toastRefreshedAll'));
               }}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-xs font-black transition cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-              <span>تحديث شامل</span>
+              <span>{t('admin.fullRefreshBtn')}</span>
             </button>
 
             <Link
               href="/hub"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-slate-200 text-xs font-black transition"
             >
-              <ArrowRight className="w-4 h-4" />
-              <span>بوابة الموقع</span>
+              <ArrowRight className={`w-4 h-4 ${isRTL ? '' : 'rotate-180'}`} />
+              <span>{t('admin.siteHubBtn')}</span>
             </Link>
           </div>
         </div>
@@ -1748,7 +1787,7 @@ export default function AdminCommandCenterPage() {
           <button
             type="button"
             onClick={() => setActiveSection('couriers')}
-            className={`p-3.5 rounded-2xl border text-right flex items-center justify-between gap-2 transition cursor-pointer ${
+            className={`p-3.5 rounded-2xl border text-start flex items-center justify-between gap-2 transition cursor-pointer ${
               activeSection === 'couriers'
                 ? 'bg-amber-500/15 border-amber-400/60 text-white shadow-lg'
                 : 'bg-[#050912]/80 border-white/10 text-slate-400 hover:text-white'
@@ -1757,9 +1796,9 @@ export default function AdminCommandCenterPage() {
             <div className="flex items-center gap-2.5">
               <Bike className="w-5 h-5 text-amber-300 shrink-0" />
               <div>
-                <div className="text-xs sm:text-sm font-black">طلبات الديليفري</div>
+                <div className="text-xs sm:text-sm font-black">{t('admin.tabCouriersTitle')}</div>
                 <div className="text-[11px] text-slate-400">
-                  {courierStats.pending} بانتظار القبول
+                  {t('admin.tabCouriersSub', { count: courierStats.pending })}
                 </div>
               </div>
             </div>
@@ -1771,7 +1810,7 @@ export default function AdminCommandCenterPage() {
           <button
             type="button"
             onClick={() => setActiveSection('orders')}
-            className={`p-3.5 rounded-2xl border text-right flex items-center justify-between gap-2 transition cursor-pointer ${
+            className={`p-3.5 rounded-2xl border text-start flex items-center justify-between gap-2 transition cursor-pointer ${
               activeSection === 'orders'
                 ? 'bg-cyan-500/15 border-cyan-400/60 text-white shadow-lg'
                 : 'bg-[#050912]/80 border-white/10 text-slate-400 hover:text-white'
@@ -1780,8 +1819,8 @@ export default function AdminCommandCenterPage() {
             <div className="flex items-center gap-2.5">
               <Pill className="w-5 h-5 text-cyan-300 shrink-0" />
               <div>
-                <div className="text-xs sm:text-sm font-black">طلبات الأدوية</div>
-                <div className="text-[11px] text-slate-400">كافة الطلبات الواردة</div>
+                <div className="text-xs sm:text-sm font-black">{t('admin.tabOrdersTitle')}</div>
+                <div className="text-[11px] text-slate-400">{t('admin.tabOrdersSub')}</div>
               </div>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-300 text-xs font-black">
@@ -1792,7 +1831,7 @@ export default function AdminCommandCenterPage() {
           <button
             type="button"
             onClick={() => setActiveSection('chats')}
-            className={`p-3.5 rounded-2xl border text-right flex items-center justify-between gap-2 transition cursor-pointer ${
+            className={`p-3.5 rounded-2xl border text-start flex items-center justify-between gap-2 transition cursor-pointer ${
               activeSection === 'chats'
                 ? 'bg-teal-500/15 border-teal-400/60 text-white shadow-lg'
                 : 'bg-[#050912]/80 border-white/10 text-slate-400 hover:text-white'
@@ -1801,8 +1840,10 @@ export default function AdminCommandCenterPage() {
             <div className="flex items-center gap-2.5">
               <MessageSquare className="w-5 h-5 text-teal-300 shrink-0" />
               <div>
-                <div className="text-xs sm:text-sm font-black">مراقبة المحادثات</div>
-                <div className="text-[11px] text-slate-400">{chatThreads.length} محادثة نشطة</div>
+                <div className="text-xs sm:text-sm font-black">{t('admin.tabChatsTitle')}</div>
+                <div className="text-[11px] text-slate-400">
+                  {t('admin.tabChatsSub', { count: chatThreads.length })}
+                </div>
               </div>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-teal-500/20 text-teal-300 text-xs font-black">
@@ -1813,7 +1854,7 @@ export default function AdminCommandCenterPage() {
           <button
             type="button"
             onClick={() => setActiveSection('users')}
-            className={`p-3.5 rounded-2xl border text-right flex items-center justify-between gap-2 transition cursor-pointer ${
+            className={`p-3.5 rounded-2xl border text-start flex items-center justify-between gap-2 transition cursor-pointer ${
               activeSection === 'users'
                 ? 'bg-emerald-500/15 border-emerald-400/60 text-white shadow-lg'
                 : 'bg-[#050912]/80 border-white/10 text-slate-400 hover:text-white'
@@ -1822,8 +1863,8 @@ export default function AdminCommandCenterPage() {
             <div className="flex items-center gap-2.5">
               <Users className="w-5 h-5 text-emerald-300 shrink-0" />
               <div>
-                <div className="text-xs sm:text-sm font-black">حسابات المستخدمين</div>
-                <div className="text-[11px] text-slate-400">فحص وكشف المزيف</div>
+                <div className="text-xs sm:text-sm font-black">{t('admin.tabUsersTitle')}</div>
+                <div className="text-[11px] text-slate-400">{t('admin.tabUsersSub')}</div>
               </div>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-black">
@@ -1842,8 +1883,8 @@ export default function AdminCommandCenterPage() {
             {[
               {
                 key: 'all' as const,
-                label: 'إجمالي المناديب',
-                subtitle: 'عرض جميع طلبات الديليفري',
+                label: t('admin.statTotalCouriers'),
+                subtitle: t('admin.statTotalCouriersSub'),
                 value: courierStats.total,
                 icon: Users,
                 borderClass: 'border-white/10 hover:border-cyan-400/45',
@@ -1853,8 +1894,8 @@ export default function AdminCommandCenterPage() {
               },
               {
                 key: 'pending' as const,
-                label: 'بانتظار القبول',
-                subtitle: 'طلبات جديدة تحتاج موافقتك',
+                label: t('admin.statPendingCouriers'),
+                subtitle: t('admin.statPendingCouriersSub'),
                 value: courierStats.pending,
                 icon: Clock,
                 borderClass: 'border-amber-400/25 hover:border-amber-400/60',
@@ -1864,8 +1905,8 @@ export default function AdminCommandCenterPage() {
               },
               {
                 key: 'approved' as const,
-                label: 'المعتمدون النشطون',
-                subtitle: 'مصرّح لهم باستقبال الطلبات',
+                label: t('admin.statApprovedCouriers'),
+                subtitle: t('admin.statApprovedCouriersSub'),
                 value: courierStats.approved,
                 icon: CheckCircle2,
                 borderClass: 'border-emerald-400/25 hover:border-emerald-400/60',
@@ -1876,8 +1917,8 @@ export default function AdminCommandCenterPage() {
               },
               {
                 key: 'rejected' as const,
-                label: 'ملفات مرفوضة / موقوفة',
-                subtitle: 'حسابات مرفوضة أو موقوفة',
+                label: t('admin.statRejectedCouriers'),
+                subtitle: t('admin.statRejectedCouriersSub'),
                 value: courierStats.rejected,
                 icon: XCircle,
                 borderClass: 'border-rose-400/25 hover:border-rose-400/60',
@@ -1896,7 +1937,7 @@ export default function AdminCommandCenterPage() {
                     setActiveCourierTab(card.key);
                     tableSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                   }}
-                  className={`group text-right rounded-[1.75rem] bg-[#080e1c]/90 border p-5 transition-all cursor-pointer shadow-xl flex items-center justify-between gap-4 ${
+                  className={`group text-start rounded-[1.75rem] bg-[#080e1c]/90 border p-5 transition-all cursor-pointer shadow-xl flex items-center justify-between gap-4 ${
                     isSelected ? card.activeRingClass : card.borderClass
                   }`}
                 >
@@ -1926,10 +1967,10 @@ export default function AdminCommandCenterPage() {
             <div className="flex flex-wrap items-center gap-2">
               {(['all', 'pending', 'approved', 'rejected'] as const).map((tab) => {
                 const labels = {
-                  all: `الكل (${courierStats.total})`,
-                  pending: `بانتظار الموافقة (${courierStats.pending})`,
-                  approved: `المعتمدون (${courierStats.approved})`,
-                  rejected: `المرفوضون (${courierStats.rejected})`,
+                  all: t('admin.filterAllCount', { count: courierStats.total }),
+                  pending: t('admin.filterPendingCount', { count: courierStats.pending }),
+                  approved: t('admin.filterApprovedCount', { count: courierStats.approved }),
+                  rejected: t('admin.filterRejectedCount', { count: courierStats.rejected }),
                 };
                 return (
                   <button
@@ -1950,25 +1991,37 @@ export default function AdminCommandCenterPage() {
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <div className="relative min-w-[230px]">
-                <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                <Search
+                  className={`w-4 h-4 text-slate-400 absolute ${
+                    isRTL ? 'right-3.5' : 'left-3.5'
+                  } top-1/2 -translate-y-1/2`}
+                />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="بحث بالاسم، الهاتف، الكيملك..."
-                  className="w-full pr-10 pl-4 py-2.5 rounded-xl bg-[#050912] border border-white/10 focus:border-cyan-400/60 text-xs text-white placeholder:text-slate-500 outline-none"
+                  placeholder={t('admin.searchCouriersPlaceholder')}
+                  className={`w-full ${
+                    isRTL ? 'pr-10 pl-4' : 'pl-10 pr-4'
+                  } py-2.5 rounded-xl bg-[#050912] border border-white/10 focus:border-cyan-400/60 text-xs text-white placeholder:text-slate-500 outline-none`}
                 />
               </div>
 
               <div className="relative min-w-[165px]">
-                <MapPin className="w-3.5 h-3.5 text-cyan-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <MapPin
+                  className={`w-3.5 h-3.5 text-cyan-400 absolute ${
+                    isRTL ? 'right-3.5' : 'left-3.5'
+                  } top-1/2 -translate-y-1/2 pointer-events-none`}
+                />
                 <select
                   value={cityFilter}
                   onChange={(e) => setCityFilter(e.target.value)}
-                  className="w-full appearance-none pr-9 pl-8 py-2.5 rounded-xl bg-[#050912] border border-white/10 focus:border-cyan-400/60 text-xs text-white outline-none cursor-pointer"
+                  className={`w-full appearance-none ${
+                    isRTL ? 'pr-9 pl-8' : 'pl-9 pr-8'
+                  } py-2.5 rounded-xl bg-[#050912] border border-white/10 focus:border-cyan-400/60 text-xs text-white outline-none cursor-pointer`}
                 >
                   <option value="all" className="bg-slate-900">
-                    جميع الولايات ({couriers.length})
+                    {t('admin.allCitiesCount', { count: couriers.length })}
                   </option>
                   {availableCities.map((c) => (
                     <option key={c} value={c} className="bg-slate-900">
@@ -1976,7 +2029,11 @@ export default function AdminCommandCenterPage() {
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-slate-400 absolute ${
+                    isRTL ? 'left-3' : 'right-3'
+                  } top-1/2 -translate-y-1/2 pointer-events-none`}
+                />
               </div>
             </div>
           </div>
@@ -1985,29 +2042,29 @@ export default function AdminCommandCenterPage() {
             {loadingProfiles ? (
               <div className="py-16 flex flex-col items-center justify-center gap-3">
                 <Loader2 className="w-7 h-7 text-cyan-400 animate-spin" />
-                <p className="text-xs font-bold text-slate-400">جاري تحميل ملفات مندوبي التوصيل...</p>
+                <p className="text-xs font-bold text-slate-400">{t('admin.loadingCouriers')}</p>
               </div>
             ) : filteredCouriers.length === 0 ? (
               <div className="py-16 px-4 text-center space-y-3">
                 <Sparkles className="w-8 h-8 text-cyan-400 mx-auto" />
                 <h3 className="text-sm sm:text-base font-black text-white">
-                  لا توجد طلبات مناديب مطابقة في هذا القسم حالياً
+                  {t('admin.emptyCouriersTitle')}
                 </h3>
                 <p className="text-xs text-slate-400 max-w-md mx-auto">
-                  عند إرسال أي طلب انضمام ديليفري سيظهر هنا فوراً مع صورة الكيملك وبيانات التواصل.
+                  {t('admin.emptyCouriersDesc')}
                 </p>
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-right border-collapse min-w-[880px]">
+                <table className="w-full text-start border-collapse min-w-[880px]">
                   <thead>
                     <tr className="bg-[#050912]/90 border-b border-white/10 text-[11px] font-black text-cyan-300">
-                      <th className="py-4 px-5">المندوب وبيانات التواصل</th>
-                      <th className="py-4 px-5">رقم الكيملك والعنوان</th>
-                      <th className="py-4 px-5">المركبة والوثائق</th>
-                      <th className="py-4 px-5">تاريخ التسجيل</th>
-                      <th className="py-4 px-5">الحالة</th>
-                      <th className="py-4 px-5 text-left">إجراءات الإدارة</th>
+                      <th className="py-4 px-5 text-start">{t('admin.thCourierContact')}</th>
+                      <th className="py-4 px-5 text-start">{t('admin.thKimlikAddress')}</th>
+                      <th className="py-4 px-5 text-start">{t('admin.thVehicleDocs')}</th>
+                      <th className="py-4 px-5 text-start">{t('admin.thCreatedAt')}</th>
+                      <th className="py-4 px-5 text-start">{t('admin.thStatus')}</th>
+                      <th className="py-4 px-5 text-end">{t('admin.thAdminActions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5 text-xs">
@@ -2045,7 +2102,9 @@ export default function AdminCommandCenterPage() {
                           {courier.kimlik_number && (
                             <div
                               dir="ltr"
-                              className="text-[11px] font-mono text-amber-300 font-bold text-right"
+                              className={`text-[11px] font-mono text-amber-300 font-bold ${
+                                isRTL ? 'text-right' : 'text-left'
+                              }`}
                             >
                               TC: {courier.kimlik_number}
                             </div>
@@ -2054,7 +2113,9 @@ export default function AdminCommandCenterPage() {
 
                         <td className="py-4 px-5 align-middle">
                           <div className="space-y-1">
-                            <div className="font-bold text-slate-200">{courier.vehicle_type}</div>
+                            <div className="font-bold text-slate-200">
+                              {formatVehicleLabel(courier.raw_vehicle_type)}
+                            </div>
                             <button
                               type="button"
                               onClick={() => setInspectProfile(courier)}
@@ -2062,7 +2123,9 @@ export default function AdminCommandCenterPage() {
                             >
                               <FileText className="w-3 h-3" />
                               <span>
-                                عرض صورة الكيملك والملف ({courier.raw_documents.length})
+                                {t('admin.viewKimlikDocsCount', {
+                                  count: courier.raw_documents.length,
+                                })}
                               </span>
                             </button>
                           </div>
@@ -2071,13 +2134,13 @@ export default function AdminCommandCenterPage() {
                         <td className="py-4 px-5 align-middle whitespace-nowrap text-[11px] font-bold text-slate-400 tabular-nums">
                           <div className="inline-flex items-center gap-1.5">
                             <CalendarClock className="w-3.5 h-3.5 text-slate-500" />
-                            <span>{formatArabicDate(courier.created_at)}</span>
+                            <span>{formatLocalDate(courier.created_at)}</span>
                           </div>
                         </td>
 
                         <td className="py-4 px-5 align-middle">{renderStatusBadge(courier.status)}</td>
 
-                        <td className="py-4 px-5 align-middle text-left">
+                        <td className="py-4 px-5 align-middle text-end">
                           <div className="inline-flex flex-wrap items-center justify-end gap-2">
                             <button
                               type="button"
@@ -2085,7 +2148,7 @@ export default function AdminCommandCenterPage() {
                               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-slate-200 text-xs font-extrabold transition cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5 text-cyan-400" />
-                              <span>فحص</span>
+                              <span>{t('admin.inspectBtn')}</span>
                             </button>
 
                             {courier.status !== 'approved' && (
@@ -2100,7 +2163,7 @@ export default function AdminCommandCenterPage() {
                                 ) : (
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                 )}
-                                <span>قبول واعتماد</span>
+                                <span>{t('admin.acceptApproveBtn')}</span>
                               </button>
                             )}
 
@@ -2115,7 +2178,11 @@ export default function AdminCommandCenterPage() {
                                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-300 text-xs font-black transition cursor-pointer disabled:opacity-50"
                               >
                                 <XCircle className="w-3.5 h-3.5" />
-                                <span>{courier.status === 'approved' ? 'إيقاف' : 'رفض'}</span>
+                                <span>
+                                  {courier.status === 'approved'
+                                    ? t('admin.suspendShortBtn')
+                                    : t('admin.rejectBtn')}
+                                </span>
                               </button>
                             )}
                           </div>
@@ -2138,18 +2205,28 @@ export default function AdminCommandCenterPage() {
           <div className="rounded-[1.75rem] bg-[#080e1c]/90 border border-white/10 p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2">
               {[
-                { id: 'all', label: `جميع الطلبات (${orders.length})` },
+                { id: 'all', label: t('admin.ordersFilterAll', { count: orders.length }) },
                 {
                   id: 'pending',
-                  label: `بانتظار مندوب (${orders.filter((o) => o.status === 'pending').length})`,
+                  label: t('admin.ordersFilterPending', {
+                    count: orders.filter((o) => o.status === 'pending').length,
+                  }),
                 },
                 {
                   id: 'accepted',
-                  label: `قيد التوصيل (${orders.filter((o) => o.status === 'accepted' || o.status === 'in_transit').length})`,
+                  label: t('admin.ordersFilterInTransit', {
+                    count: orders.filter(
+                      (o) => o.status === 'accepted' || o.status === 'in_transit'
+                    ).length,
+                  }),
                 },
                 {
                   id: 'delivered',
-                  label: `مكتملة (${orders.filter((o) => o.status === 'delivered' || o.status === 'completed').length})`,
+                  label: t('admin.ordersFilterCompleted', {
+                    count: orders.filter(
+                      (o) => o.status === 'delivered' || o.status === 'completed'
+                    ).length,
+                  }),
                 },
               ].map((st) => (
                 <button
@@ -2168,13 +2245,19 @@ export default function AdminCommandCenterPage() {
             </div>
 
             <div className="relative min-w-[250px]">
-              <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+              <Search
+                className={`w-4 h-4 text-slate-400 absolute ${
+                  isRTL ? 'right-3.5' : 'left-3.5'
+                } top-1/2 -translate-y-1/2`}
+              />
               <input
                 type="text"
                 value={orderSearchQuery}
                 onChange={(e) => setOrderSearchQuery(e.target.value)}
-                placeholder="بحث باسم المريض، الدواء، الولاية..."
-                className="w-full pr-10 pl-4 py-2.5 rounded-xl bg-[#050912] border border-white/10 focus:border-cyan-400/60 text-xs text-white placeholder:text-slate-500 outline-none"
+                placeholder={t('admin.searchOrdersPlaceholder')}
+                className={`w-full ${
+                  isRTL ? 'pr-10 pl-4' : 'pl-10 pr-4'
+                } py-2.5 rounded-xl bg-[#050912] border border-white/10 focus:border-cyan-400/60 text-xs text-white placeholder:text-slate-500 outline-none`}
               />
             </div>
           </div>
@@ -2183,29 +2266,30 @@ export default function AdminCommandCenterPage() {
             {loadingOrders ? (
               <div className="py-16 flex flex-col items-center justify-center gap-3">
                 <Loader2 className="w-7 h-7 text-cyan-400 animate-spin" />
-                <p className="text-xs font-bold text-slate-400">جاري تحميل طلبات الأدوية...</p>
+                <p className="text-xs font-bold text-slate-400">{t('admin.loadingOrders')}</p>
               </div>
             ) : filteredOrders.length === 0 ? (
               <div className="py-16 px-4 text-center space-y-2">
                 <Pill className="w-8 h-8 text-cyan-400 mx-auto" />
                 <h3 className="text-sm sm:text-base font-black text-white">
-                  لا توجد طلبات أدوية في هذا القسم حالياً
+                  {t('admin.emptyOrdersTitle')}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  جدول البيانات المتصل: <span className="font-mono text-cyan-300">{ordersTableName}</span>
+                  {t('admin.connectedTableLabel')}{' '}
+                  <span className="font-mono text-cyan-300">{ordersTableName}</span>
                 </p>
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-right border-collapse min-w-[840px]">
+                <table className="w-full text-start border-collapse min-w-[840px]">
                   <thead>
                     <tr className="bg-[#050912]/90 border-b border-white/10 text-[11px] font-black text-cyan-300">
-                      <th className="py-4 px-5">المريض</th>
-                      <th className="py-4 px-5">الدواء / الوصفة الطبية</th>
-                      <th className="py-4 px-5">الموقع</th>
-                      <th className="py-4 px-5">المندوب المستلم</th>
-                      <th className="py-4 px-5">الحالة</th>
-                      <th className="py-4 px-5 text-left">إدارة الطلب</th>
+                      <th className="py-4 px-5 text-start">{t('admin.thPatient')}</th>
+                      <th className="py-4 px-5 text-start">{t('admin.thMedication')}</th>
+                      <th className="py-4 px-5 text-start">{t('admin.thLocation')}</th>
+                      <th className="py-4 px-5 text-start">{t('admin.thAssignedCourier')}</th>
+                      <th className="py-4 px-5 text-start">{t('admin.thStatus')}</th>
+                      <th className="py-4 px-5 text-end">{t('admin.thManageOrder')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5 text-xs">
@@ -2217,7 +2301,9 @@ export default function AdminCommandCenterPage() {
                             <a
                               href={`tel:${order.patientPhone}`}
                               dir="ltr"
-                              className="text-[11px] text-slate-400 hover:text-cyan-300 block text-right"
+                              className={`text-[11px] text-slate-400 hover:text-cyan-300 block ${
+                                isRTL ? 'text-right' : 'text-left'
+                              }`}
                             >
                               {order.patientPhone}
                             </a>
@@ -2239,7 +2325,7 @@ export default function AdminCommandCenterPage() {
                               className="inline-flex items-center gap-1 text-[11px] font-black text-cyan-300 hover:underline"
                             >
                               <ExternalLink className="w-3 h-3" />
-                              <span>عرض صورة الوصفة</span>
+                              <span>{t('admin.viewPrescriptionImg')}</span>
                             </a>
                           )}
                         </td>
@@ -2259,7 +2345,7 @@ export default function AdminCommandCenterPage() {
                           {order.courierName ? (
                             <span className="font-bold text-emerald-300">{order.courierName}</span>
                           ) : (
-                            <span className="text-slate-500">لم يُستلم بعد</span>
+                            <span className="text-slate-500">{t('admin.unassignedYet')}</span>
                           )}
                         </td>
 
@@ -2269,7 +2355,7 @@ export default function AdminCommandCenterPage() {
                           </span>
                         </td>
 
-                        <td className="py-4 px-5 align-middle text-left">
+                        <td className="py-4 px-5 align-middle text-end">
                           <div className="inline-flex items-center gap-2">
                             {order.status !== 'delivered' && order.status !== 'completed' && (
                               <button
@@ -2278,7 +2364,7 @@ export default function AdminCommandCenterPage() {
                                 onClick={() => handleUpdateOrderStatus(order, 'delivered')}
                                 className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-[11px] font-black cursor-pointer"
                               >
-                                إغلاق كمكتمل
+                                {t('admin.markDeliveredBtn')}
                               </button>
                             )}
                             {order.status !== 'cancelled' && (
@@ -2288,7 +2374,7 @@ export default function AdminCommandCenterPage() {
                                 onClick={() => handleUpdateOrderStatus(order, 'cancelled')}
                                 className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-300 text-[11px] font-black cursor-pointer"
                               >
-                                إلغاء الطلب
+                                {t('admin.cancelOrderBtn')}
                               </button>
                             )}
                           </div>
@@ -2311,31 +2397,38 @@ export default function AdminCommandCenterPage() {
           {/* قائمة المحادثات */}
           <div className="lg:col-span-4 rounded-[2rem] bg-[#080e1c]/90 border border-white/10 p-4 space-y-3 max-h-[640px] flex flex-col">
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+              <Search
+                className={`w-4 h-4 text-slate-400 absolute ${
+                  isRTL ? 'right-3.5' : 'left-3.5'
+                } top-1/2 -translate-y-1/2`}
+              />
               <input
                 type="text"
                 value={chatSearchQuery}
                 onChange={(e) => setChatSearchQuery(e.target.value)}
-                placeholder="ابحث داخل المحادثات..."
-                className="w-full pr-10 pl-4 py-2.5 rounded-xl bg-[#050912] border border-white/10 focus:border-teal-400/60 text-xs text-white outline-none"
+                placeholder={t('admin.searchChatsPlaceholder')}
+                className={`w-full ${
+                  isRTL ? 'pr-10 pl-4' : 'pl-10 pr-4'
+                } py-2.5 rounded-xl bg-[#050912] border border-white/10 focus:border-teal-400/60 text-xs text-white outline-none`}
               />
             </div>
 
             {loadingMessages ? (
               <div className="py-12 flex flex-col items-center justify-center gap-2">
                 <Loader2 className="w-6 h-6 text-teal-400 animate-spin" />
-                <span className="text-xs text-slate-400">جاري جلب المحادثات...</span>
+                <span className="text-xs text-slate-400">{t('admin.loadingChats')}</span>
               </div>
             ) : chatThreads.length === 0 ? (
               <div className="py-12 text-center space-y-2 px-3">
                 <MessageSquare className="w-7 h-7 text-teal-400 mx-auto" />
-                <p className="text-xs font-bold text-slate-300">لا توجد محادثات مسجّلة حالياً</p>
+                <p className="text-xs font-bold text-slate-300">{t('admin.emptyChatsTitle')}</p>
                 <p className="text-[11px] text-slate-500">
-                  جدول الرسائل: <span className="font-mono">{messagesTableName}</span>
+                  {t('admin.messagesTableLabel')}{' '}
+                  <span className="font-mono">{messagesTableName}</span>
                 </p>
               </div>
             ) : (
-              <div className="space-y-2 overflow-y-auto flex-1 pl-1">
+              <div className="space-y-2 overflow-y-auto flex-1 pe-1">
                 {chatThreads.map((thread) => {
                   const isCurrent = activeThread?.threadKey === thread.threadKey;
                   return (
@@ -2343,7 +2436,7 @@ export default function AdminCommandCenterPage() {
                       key={thread.threadKey}
                       type="button"
                       onClick={() => setSelectedThreadKey(thread.threadKey)}
-                      className={`w-full text-right p-3.5 rounded-2xl border transition cursor-pointer space-y-1 ${
+                      className={`w-full text-start p-3.5 rounded-2xl border transition cursor-pointer space-y-1 ${
                         isCurrent
                           ? 'bg-teal-500/15 border-teal-400/60'
                           : 'bg-[#050912]/80 border-white/10 hover:border-white/25'
@@ -2378,11 +2471,11 @@ export default function AdminCommandCenterPage() {
                     <p className="text-[11px] text-teal-300 font-bold">{activeThread.subtitle}</p>
                   </div>
                   <span className="text-[11px] text-slate-400 font-bold">
-                    مراقبة الإدارة المباشرة
+                    {t('admin.directAdminMonitoring')}
                   </span>
                 </div>
 
-                <div className="flex-1 overflow-y-auto py-4 space-y-3 pl-1">
+                <div className="flex-1 overflow-y-auto py-4 space-y-3 pe-1">
                   {activeThread.items.map((msg) => (
                     <div
                       key={msg.id}
@@ -2391,18 +2484,18 @@ export default function AdminCommandCenterPage() {
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 text-xs">
                           <span className="font-black text-cyan-300">{msg.senderName}</span>
-                          <span className="text-slate-500">← إلى:</span>
+                          <span className="text-slate-500">{t('admin.chatToLabel')}</span>
                           <span className="font-bold text-slate-300">{msg.receiverName}</span>
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="text-[10px] text-slate-500 tabular-nums">
-                            {formatArabicDate(msg.created_at)}
+                            {formatLocalDate(msg.created_at)}
                           </span>
                           <button
                             type="button"
                             disabled={actionLoadingId === msg.id}
                             onClick={() => handleDeleteMessage(msg)}
-                            title="حذف الرسالة المخالفة"
+                            title={t('admin.deleteOffensiveMsgTitle')}
                             className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -2419,9 +2512,7 @@ export default function AdminCommandCenterPage() {
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center text-center space-y-2">
                 <MessageSquare className="w-9 h-9 text-slate-600" />
-                <p className="text-xs font-bold text-slate-400">
-                  اختر محادثة من القائمة لعرض جميع الرسائل المتبادلة ومراقبتها
-                </p>
+                <p className="text-xs font-bold text-slate-400">{t('admin.selectThreadPrompt')}</p>
               </div>
             )}
           </div>
@@ -2436,21 +2527,26 @@ export default function AdminCommandCenterPage() {
           <div className="rounded-[1.75rem] bg-[#080e1c]/90 border border-white/10 p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2">
               {[
-                { id: 'all' as const, label: `جميع الحسابات (${allProfiles.length})` },
+                { id: 'all' as const, label: t('admin.usersFilterAll', { count: allProfiles.length }) },
                 {
                   id: 'patient' as const,
-                  label: `طالبو الدواء (${allProfiles.filter((u) => u.role === 'patient').length})`,
+                  label: t('admin.usersFilterPatients', {
+                    count: allProfiles.filter((u) => u.role === 'patient').length,
+                  }),
                 },
                 {
                   id: 'courier' as const,
-                  label: `المناديب (${allProfiles.filter((u) => u.role === 'courier').length})`,
+                  label: t('admin.usersFilterCouriers', {
+                    count: allProfiles.filter((u) => u.role === 'courier').length,
+                  }),
                 },
                 {
                   id: 'suspicious' as const,
-                  label: `ناقصو البيانات / موقوفون (${
-                    allProfiles.filter((u) => !u.phone || !u.district || u.status === 'rejected')
-                      .length
-                  })`,
+                  label: t('admin.usersFilterSuspicious', {
+                    count: allProfiles.filter(
+                      (u) => !u.phone || !u.district || u.status === 'rejected'
+                    ).length,
+                  }),
                 },
               ].map((tab) => (
                 <button
@@ -2469,28 +2565,34 @@ export default function AdminCommandCenterPage() {
             </div>
 
             <div className="relative min-w-[250px]">
-              <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+              <Search
+                className={`w-4 h-4 text-slate-400 absolute ${
+                  isRTL ? 'right-3.5' : 'left-3.5'
+                } top-1/2 -translate-y-1/2`}
+              />
               <input
                 type="text"
                 value={userSearchQuery}
                 onChange={(e) => setUserSearchQuery(e.target.value)}
-                placeholder="بحث بالاسم، البريد، الهاتف، الولاية..."
-                className="w-full pr-10 pl-4 py-2.5 rounded-xl bg-[#050912] border border-white/10 focus:border-emerald-400/60 text-xs text-white placeholder:text-slate-500 outline-none"
+                placeholder={t('admin.searchUsersPlaceholder')}
+                className={`w-full ${
+                  isRTL ? 'pr-10 pl-4' : 'pl-10 pr-4'
+                } py-2.5 rounded-xl bg-[#050912] border border-white/10 focus:border-emerald-400/60 text-xs text-white placeholder:text-slate-500 outline-none`}
               />
             </div>
           </div>
 
           <div className="rounded-[2rem] bg-[#080e1c]/90 border border-white/10 shadow-2xl overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-right border-collapse min-w-[860px]">
+              <table className="w-full text-start border-collapse min-w-[860px]">
                 <thead>
                   <tr className="bg-[#050912]/90 border-b border-white/10 text-[11px] font-black text-emerald-300">
-                    <th className="py-4 px-5">المستخدم</th>
-                    <th className="py-4 px-5">نوع الحساب</th>
-                    <th className="py-4 px-5">الهاتف والموقع</th>
-                    <th className="py-4 px-5">تقييم الموثوقية</th>
-                    <th className="py-4 px-5">الحالة</th>
-                    <th className="py-4 px-5 text-left">إجراءات التحقق والحظر</th>
+                    <th className="py-4 px-5 text-start">{t('admin.thUser')}</th>
+                    <th className="py-4 px-5 text-start">{t('admin.thAccountRole')}</th>
+                    <th className="py-4 px-5 text-start">{t('admin.thPhoneLocation')}</th>
+                    <th className="py-4 px-5 text-start">{t('admin.thTrustScore')}</th>
+                    <th className="py-4 px-5 text-start">{t('admin.thStatus')}</th>
+                    <th className="py-4 px-5 text-end">{t('admin.thVerifyBanActions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5 text-xs">
@@ -2502,7 +2604,12 @@ export default function AdminCommandCenterPage() {
                       <tr key={account.id} className="hover:bg-white/[0.025] transition-colors">
                         <td className="py-4 px-5 align-middle space-y-0.5">
                           <div className="font-black text-white">{account.full_name}</div>
-                          <div dir="ltr" className="text-[11px] text-slate-400 text-right">
+                          <div
+                            dir="ltr"
+                            className={`text-[11px] text-slate-400 ${
+                              isRTL ? 'text-right' : 'text-left'
+                            }`}
+                          >
                             {account.email || account.id.slice(0, 12)}
                           </div>
                         </td>
@@ -2511,24 +2618,28 @@ export default function AdminCommandCenterPage() {
                           {account.role === 'courier' ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 font-black text-[11px]">
                               <Bike className="w-3.5 h-3.5" />
-                              <span>مندوب توصيل</span>
+                              <span>{t('admin.roleCourierBadge')}</span>
                             </span>
                           ) : account.role === 'admin' || account.role === 'super_admin' ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 font-black text-[11px]">
                               <ShieldAlert className="w-3.5 h-3.5" />
-                              <span>إدارة</span>
+                              <span>{t('admin.roleAdminBadge')}</span>
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-500/15 text-teal-300 font-black text-[11px]">
                               <HeartPulse className="w-3.5 h-3.5" />
-                              <span>طالب دواء ({userOrdersCount} طلب)</span>
+                              <span>
+                                {t('admin.rolePatientOrdersBadge', { count: userOrdersCount })}
+                              </span>
                             </span>
                           )}
                         </td>
 
                         <td className="py-4 px-5 align-middle space-y-0.5">
                           <div className="font-bold text-slate-200">
-                            {account.phone || <span className="text-rose-400">بدون رقم هاتف!</span>}
+                            {account.phone || (
+                              <span className="text-rose-400">{t('admin.noPhoneAlert')}</span>
+                            )}
                           </div>
                           <div className="text-[11px] text-slate-400">
                             {account.city} {account.district ? `• ${account.district}` : ''}
@@ -2539,19 +2650,19 @@ export default function AdminCommandCenterPage() {
                           {isIncomplete ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-black">
                               <AlertTriangle className="w-3 h-3" />
-                              <span>بيانات ناقصة — يُرجى الفحص</span>
+                              <span>{t('admin.trustIncomplete')}</span>
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-300 text-[11px] font-bold">
                               <IdCard className="w-3 h-3" />
-                              <span>بيانات مكتملة</span>
+                              <span>{t('admin.trustComplete')}</span>
                             </span>
                           )}
                         </td>
 
                         <td className="py-4 px-5 align-middle">{renderStatusBadge(account.status)}</td>
 
-                        <td className="py-4 px-5 align-middle text-left">
+                        <td className="py-4 px-5 align-middle text-end">
                           <div className="inline-flex flex-wrap items-center justify-end gap-2">
                             <button
                               type="button"
@@ -2559,7 +2670,7 @@ export default function AdminCommandCenterPage() {
                               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 text-[11px] font-black cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5 text-cyan-400" />
-                              <span>فحص</span>
+                              <span>{t('admin.inspectBtn')}</span>
                             </button>
 
                             {account.status !== 'rejected' ? (
@@ -2573,7 +2684,7 @@ export default function AdminCommandCenterPage() {
                                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[11px] font-black cursor-pointer disabled:opacity-40"
                               >
                                 <Ban className="w-3.5 h-3.5" />
-                                <span>حظر</span>
+                                <span>{t('admin.banBtn')}</span>
                               </button>
                             ) : (
                               <button
@@ -2583,7 +2694,7 @@ export default function AdminCommandCenterPage() {
                                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-[11px] font-black cursor-pointer"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>رفع الحظر</span>
+                                <span>{t('admin.unbanBtn')}</span>
                               </button>
                             )}
 
@@ -2592,11 +2703,11 @@ export default function AdminCommandCenterPage() {
                                 type="button"
                                 disabled={actionLoadingId === account.id}
                                 onClick={() => handleDeleteFakeProfile(account)}
-                                title="حذف الحساب المزيف"
+                                title={t('admin.deleteFakeTitle')}
                                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-300 text-[11px] font-black cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
-                                <span>حذف</span>
+                                <span>{t('admin.deleteBtn')}</span>
                               </button>
                             )}
                           </div>
@@ -2618,25 +2729,21 @@ export default function AdminCommandCenterPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-xs font-black text-slate-200">
             <Database className="w-4 h-4 text-amber-400" />
-            <span>
-              في حال لم تظهر جميع المحادثات أو الطلبات بسبب قيود RLS في قاعدة البيانات:
-            </span>
+            <span>{t('admin.sqlHelperIntro')}</span>
           </div>
           <button
             type="button"
             onClick={() => setShowSqlHelper((prev) => !prev)}
             className="px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-xs font-black cursor-pointer"
           >
-            {showSqlHelper ? 'إخفاء كود SQL' : 'عرض كود تفعيل صلاحيات الإدارة (SQL)'}
+            {showSqlHelper ? t('admin.hideSqlBtn') : t('admin.showSqlBtn')}
           </button>
         </div>
 
         {showSqlHelper && (
           <div className="space-y-2.5 pt-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] text-slate-400">
-                انسخ هذا الكود ونفّذه في <strong>Supabase → SQL Editor</strong> لضمان وصول حساب الإدارة لكل الجداول:
-              </span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-400">{t('admin.sqlCopyInstruction')}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -2644,10 +2751,10 @@ export default function AdminCommandCenterPage() {
                   setCopiedSql(true);
                   setTimeout(() => setCopiedSql(false), 2500);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-xs font-black cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-xs font-black cursor-pointer shrink-0"
               >
                 {copiedSql ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedSql ? 'تم النسخ!' : 'نسخ كود SQL'}</span>
+                <span>{copiedSql ? t('admin.sqlCopiedBtn') : t('admin.copySqlBtn')}</span>
               </button>
             </div>
             <pre

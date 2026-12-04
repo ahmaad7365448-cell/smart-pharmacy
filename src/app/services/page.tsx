@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Clock,
   Headphones,
@@ -14,6 +15,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import { useLanguage } from '@/context/LanguageContext';
 
 type PointerOffset = {
   x: number;
@@ -21,6 +23,12 @@ type PointerOffset = {
 };
 
 const processedServicesImageCache = new Map<string, string>();
+
+const HERO_IMAGE_BASE_BY_LANG: Record<'ar' | 'en' | 'tr', string> = {
+  ar: '/services-hero-ar',
+  en: '/services-hero-en',
+  tr: '/services-hero-tr',
+};
 
 /**
  * تتبع هادئ وناعم لحركة المؤشر لإعطاء عمق ثلاثي الأبعاد دون مبالغة
@@ -79,8 +87,8 @@ function ParallaxDepthLayer({
 }
 
 /**
- * يحمّل المجسم 3D من مجلد public (يدعم .jpg و .png و .webp تلقائياً)
- * ويقوم بتفريغ الخلفية الداكنة عبر Canvas ليطفو المجسم بشفافية كاملة فوق البطاقة
+ * يحمّل المجسم 3D من مجلد public (يدعم .jpg و .jpeg و .png و .webp تلقائياً)
+ * ويقوم بتفريغ الخلفية الداكنة عبر Canvas ودمج الحواف بنعومة تامة داخل البطاقة
  */
 function Transparent3DRender({
   basePath,
@@ -97,12 +105,13 @@ function Transparent3DRender({
   floatClassName?: string;
   featherEdges?: boolean;
 }) {
-  const extensions = ['.jpg', '.png', '.webp'];
+  const { t } = useLanguage();
+  const extensions = ['.jpg', '.jpeg', '.png', '.webp'];
   const [extIndex, setExtIndex] = useState<number>(0);
   const activeSrc = `${basePath}${extensions[extIndex]}`;
 
   const [transparentUrl, setTransparentUrl] = useState<string | null>(
-    () => processedServicesImageCache.get(`${activeSrc}_${featherEdges}`) || null
+    () => processedServicesImageCache.get(`${activeSrc}_v2_${featherEdges}`) || null
   );
   const [allFailed, setAllFailed] = useState<boolean>(false);
 
@@ -112,7 +121,7 @@ function Transparent3DRender({
   }, [basePath]);
 
   useEffect(() => {
-    const cacheKey = `${activeSrc}_${featherEdges}`;
+    const cacheKey = `${activeSrc}_v2_${featherEdges}`;
     const cached = processedServicesImageCache.get(cacheKey);
     if (cached) {
       setTransparentUrl(cached);
@@ -178,8 +187,8 @@ function Transparent3DRender({
         let maxY = 0;
         let hasVisiblePixels = false;
 
-        const cutoff = featherEdges ? 20 : 16;
-        const solidThreshold = featherEdges ? 95 : 85;
+        const cutoff = featherEdges ? 34 : 16;
+        const solidThreshold = featherEdges ? 115 : 85;
         const halfW = w / 2;
         const halfH = h / 2;
 
@@ -199,11 +208,14 @@ function Transparent3DRender({
 
             let edgeFactor = 1;
             if (featherEdges) {
-              const nx = (x - halfW) / halfW;
-              const ny = (y - halfH) / halfH;
+              const nx = Math.abs(x - halfW) / halfW;
+              const ny = Math.abs(y - halfH) / halfH;
               const radialDist = Math.sqrt(nx * nx + ny * ny);
-              if (radialDist > 0.72) {
-                edgeFactor = Math.max(0, 1 - (radialDist - 0.72) / 0.28);
+              const boxDist = Math.max(nx, ny);
+              const combinedDist = Math.max(radialDist * 0.88, boxDist);
+
+              if (combinedDist > 0.66) {
+                edgeFactor = Math.max(0, 1 - (combinedDist - 0.66) / 0.3);
                 edgeFactor = edgeFactor * edgeFactor;
               }
             }
@@ -212,7 +224,7 @@ function Transparent3DRender({
               data[idx + 3] = 0;
             } else if (signal < solidThreshold) {
               const norm = (signal - cutoff) / (solidThreshold - cutoff);
-              const alphaRatio = Math.pow(norm, 1.35) * edgeFactor;
+              const alphaRatio = Math.pow(norm, 1.45) * edgeFactor;
               const newAlpha = Math.round(alphaRatio * 255);
 
               const inv = alphaRatio > 0.06 ? 1 / Math.pow(norm, 1.1) : 1;
@@ -245,7 +257,7 @@ function Transparent3DRender({
         ctx.putImageData(imageData, 0, 0);
 
         let finalDataUrl: string;
-        if (hasVisiblePixels && maxX > minX && maxY > minY) {
+        if (!featherEdges && hasVisiblePixels && maxX > minX && maxY > minY) {
           const pad = 6;
           const cropX = Math.max(0, minX - pad);
           const cropY = Math.max(0, minY - pad);
@@ -294,7 +306,7 @@ function Transparent3DRender({
     return (
       <div className={`${className} flex items-center justify-center`}>
         <div className="px-3 py-2 rounded-xl bg-cyan-500/10 border border-dashed border-cyan-400/35 text-[11px] font-bold text-cyan-300/80 text-center">
-          أضف {basePath}.jpg في مجلد public
+          {t('services.missingAssetHint', { path: basePath })}
         </div>
       </div>
     );
@@ -307,9 +319,9 @@ function Transparent3DRender({
         featherEdges
           ? {
               WebkitMaskImage:
-                'radial-gradient(ellipse 78% 78% at 50% 50%, #000000 60%, rgba(0,0,0,0.65) 80%, transparent 98%)',
+                'radial-gradient(closest-side at 50% 50%, #000000 58%, rgba(0, 0, 0, 0.55) 78%, transparent 98%)',
               maskImage:
-                'radial-gradient(ellipse 78% 78% at 50% 50%, #000000 60%, rgba(0,0,0,0.65) 80%, transparent 98%)',
+                'radial-gradient(closest-side at 50% 50%, #000000 58%, rgba(0, 0, 0, 0.55) 78%, transparent 98%)',
             }
           : undefined
       }
@@ -318,8 +330,10 @@ function Transparent3DRender({
         src={transparentUrl || activeSrc}
         alt={alt}
         className={`${imgClassName} ${
-          transparentUrl ? '' : 'mix-blend-screen'
-        } drop-shadow-[0_18px_36px_rgba(34,211,238,0.28)] transition-transform duration-700`}
+          featherEdges || !transparentUrl
+            ? 'mix-blend-screen'
+            : 'drop-shadow-[0_18px_36px_rgba(34,211,238,0.28)]'
+        } transition-transform duration-700`}
       />
     </div>
   );
@@ -328,33 +342,29 @@ function Transparent3DRender({
 const WORKFLOW_STEPS = [
   {
     number: '01',
-    title: 'تحديد الصيدلية المناوبة',
-    description:
-      'ابحث بالولاية والمحافظة أو عبر GPS للوصول الفوري لأقرب صيدلية مفتوحة على مدار 24 ساعة.',
+    titleKey: 'services.step1Title',
+    descKey: 'services.step1Desc',
     basePath: '/service-step-1-3d',
     accentBorder: 'hover:border-cyan-400/50',
   },
   {
     number: '02',
-    title: 'إرفاق الوصفة الطبية بأمان',
-    description:
-      'حمّل الروشتة أو اكتب اسم الدواء داخل بيئة مشفّرة تحفظ خصوصية بياناتك الصحية بالكامل.',
+    titleKey: 'services.step2Title',
+    descKey: 'services.step2Desc',
     basePath: '/service-step-2-3d',
     accentBorder: 'hover:border-teal-400/50',
   },
   {
     number: '03',
-    title: 'إسناد فوري لمندوب معتمد',
-    description:
-      'يستلم طلبك فوراً مندوب توصيل موثوق ليبدأ رحلة القيادة إلى منطقتك خلال ثوانٍ.',
+    titleKey: 'services.step3Title',
+    descKey: 'services.step3Desc',
     basePath: '/service-step-3-3d',
     accentBorder: 'hover:border-emerald-400/50',
   },
   {
     number: '04',
-    title: 'تتبع حي وتواصل مباشر',
-    description:
-      'تابع حالة التوصيل لحظة بلحظة وتواصل عبر الرسائل الصوتية أو السريعة حتى الاستلام.',
+    titleKey: 'services.step4Title',
+    descKey: 'services.step4Desc',
     basePath: '/service-step-4-3d',
     accentBorder: 'hover:border-sky-400/50',
   },
@@ -362,30 +372,30 @@ const WORKFLOW_STEPS = [
 
 const SLA_STANDARDS = [
   {
-    title: 'استجابة الإسناد الفوري',
-    metric: 'أقل من 45 ثانية',
-    description: 'توجيه تلقائي لأقرب مندوب متاح وموثق في نطاق الصيدلية المناوبة.',
+    titleKey: 'services.sla1Title',
+    metricKey: 'services.sla1Metric',
+    descKey: 'services.sla1Desc',
     icon: Clock,
     accent: 'text-cyan-300 border-cyan-400/35 bg-cyan-500/15',
   },
   {
-    title: 'تغطية الصيدليات المناوبة',
-    metric: '81 ولاية • 24/7',
-    description: 'مزامنة مستمرة مع قوائم الصيدليات المناوبة الرسمية طوال أيام الأسبوع.',
+    titleKey: 'services.sla2Title',
+    metricKey: 'services.sla2Metric',
+    descKey: 'services.sla2Desc',
     icon: MapPin,
     accent: 'text-emerald-300 border-emerald-400/35 bg-emerald-500/15',
   },
   {
-    title: 'تشفير الوصفات والبيانات',
-    metric: 'حماية كاملة E2E',
-    description: 'خصوصية تامة لرمز الوصفة الإلكترونية E-Reçete وبيانات المريض الطبية.',
+    titleKey: 'services.sla3Title',
+    metricKey: 'services.sla3Metric',
+    descKey: 'services.sla3Desc',
     icon: Lock,
     accent: 'text-teal-300 border-teal-400/35 bg-teal-500/15',
   },
   {
-    title: 'التتبع الحي والتواصل الصوتي',
-    metric: 'مزامنة لحظية',
-    description: 'قناة اتصال مباشرة بالرسائل النصية والصوتية والموقع الجغرافي الدقيق.',
+    titleKey: 'services.sla4Title',
+    metricKey: 'services.sla4Metric',
+    descKey: 'services.sla4Desc',
     icon: Headphones,
     accent: 'text-sky-300 border-sky-400/35 bg-sky-500/15',
   },
@@ -398,7 +408,9 @@ function WorkflowStepCard({
   step: (typeof WORKFLOW_STEPS)[number];
   index: number;
 }) {
+  const { t } = useLanguage();
   const cardParallax = useCardParallax();
+  const stepTitle = t(step.titleKey);
 
   return (
     <div
@@ -412,7 +424,7 @@ function WorkflowStepCard({
         className="absolute top-6 left-1/2 -translate-x-1/2 w-36 h-36 rounded-full bg-cyan-400/12 blur-[48px] pointer-events-none"
       />
 
-      {/* الصف العلوي: الرقم المائي 01..04 يساراً والمجسم 3D يميناً/منتصفاً */}
+      {/* الصف العلوي: الرقم المائي 01..04 والمجسم 3D */}
       <div className="relative z-10 flex items-start justify-between gap-2 min-h-[156px]">
         <div className="w-8 shrink-0" />
 
@@ -424,7 +436,7 @@ function WorkflowStepCard({
         >
           <Transparent3DRender
             basePath={step.basePath}
-            alt={step.title}
+            alt={stepTitle}
             className="w-full h-full max-w-[180px]"
             imgClassName="w-full h-full object-contain group-hover:scale-[1.03]"
             floatClassName={index % 2 === 0 ? 'sp-srv-float-slow' : 'sp-srv-float-alt'}
@@ -439,22 +451,40 @@ function WorkflowStepCard({
         </span>
       </div>
 
-      {/* النصوص في الأسفل بمحاذاة اليمين */}
-      <div className="relative z-10 space-y-2 pt-3 text-right">
+      {/* النصوص في الأسفل متوافقة مع اتجاه اللغة */}
+      <div className="relative z-10 space-y-2 pt-3 text-start">
         <h3 className="text-base sm:text-[17px] font-black text-white group-hover:text-cyan-200 transition-colors">
-          {step.title}
+          {stepTitle}
         </h3>
-        <p className="text-xs text-slate-300/80 leading-relaxed">{step.description}</p>
+        <p className="text-xs text-slate-300/80 leading-relaxed">{t(step.descKey)}</p>
       </div>
     </div>
   );
 }
 
 export default function ServicesShowcasePage() {
+  const languageContext = useLanguage() as ReturnType<typeof useLanguage> & {
+    lang?: string;
+    language?: string;
+    locale?: string;
+  };
+  const { dir, isRTL, t } = languageContext;
   const heroParallax = useCardParallax();
 
+  const rawLang = (
+    languageContext.lang ||
+    languageContext.language ||
+    languageContext.locale ||
+    (isRTL ? 'ar' : 'en')
+  ).toLowerCase();
+
+  const currentLang: 'ar' | 'en' | 'tr' =
+    rawLang.startsWith('tr') ? 'tr' : rawLang.startsWith('en') ? 'en' : 'ar';
+
+  const heroBasePath = HERO_IMAGE_BASE_BY_LANG[currentLang];
+
   return (
-    <div dir="rtl" className="space-y-12 pb-16">
+    <div dir={dir} className="space-y-12 pb-16">
       <style>{`
         @keyframes spSrvFloatSlow {
           0%, 100% {
@@ -490,12 +520,14 @@ export default function ServicesShowcasePage() {
       `}</style>
 
       {/* =====================================================================
-          1. القسم الرئيسي (Hero Section) المطابق 100% للتصميم المرجعي
+          1. القسم الرئيسي (Hero Section)
          ===================================================================== */}
       <section
         onMouseMove={heroParallax.handleMouseMove}
         onMouseLeave={heroParallax.handleMouseLeave}
-        className="relative overflow-hidden rounded-[28px] border border-cyan-400/20 bg-gradient-to-bl from-[#081725] via-[#06101b] to-[#040912] shadow-[0_28px_80px_rgba(0,0,0,0.78)]"
+        className={`relative overflow-hidden rounded-[28px] border border-cyan-400/20 ${
+          isRTL ? 'bg-gradient-to-bl' : 'bg-gradient-to-br'
+        } from-[#081725] via-[#06101b] to-[#040912] shadow-[0_28px_80px_rgba(0,0,0,0.78)]`}
       >
         {/* شبكة هندسية خلفية خفيفة */}
         <div
@@ -513,40 +545,45 @@ export default function ServicesShowcasePage() {
         <div className="absolute -bottom-24 left-12 w-96 h-96 rounded-full bg-teal-500/15 blur-[110px] pointer-events-none" />
 
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 items-center gap-6 px-6 py-8 sm:px-10 sm:py-10 lg:px-12 lg:py-11">
-          {/* العمود الأيمن (7 أعمدة): الشارة + العنوان من سطرين + الوصف + الزر الواحد */}
+          {/* عمود المحتوى (7 أعمدة): الشارة + العنوان + الوصف + الزر */}
           <div className="lg:col-span-7 flex flex-col items-start space-y-5">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-teal-500/15 border border-teal-400/35 text-xs font-black text-teal-200 shadow-[0_0_20px_rgba(45,212,191,0.14)]">
               <Sparkles className="w-3.5 h-3.5 text-teal-300" />
-              <span>ما نقدمه في صيدليتي الذكية</span>
+              <span>{t('services.heroBadge')}</span>
             </div>
 
             <h1 className="text-2xl sm:text-3xl lg:text-[34px] xl:text-[40px] font-black leading-[1.22] tracking-tight">
-              <span className="block text-white lg:whitespace-nowrap">
-                حلول رعاية صيدلانية متكاملة
+              <span className="block text-white xl:whitespace-nowrap">
+                {t('services.heroTitleLine1')}
               </span>
-              <span className="block mt-1.5 bg-gradient-to-l from-emerald-300 via-teal-200 to-cyan-300 bg-clip-text text-transparent lg:whitespace-nowrap">
-                تجمع بين السرعة، الدقة، والأمان
+              <span
+                className={`block mt-1.5 ${
+                  isRTL ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                } from-emerald-300 via-teal-200 to-cyan-300 bg-clip-text text-transparent xl:whitespace-nowrap`}
+              >
+                {t('services.heroTitleLine2')}
               </span>
             </h1>
 
             <p className="text-xs sm:text-sm lg:text-[15px] text-slate-300/85 leading-relaxed max-w-xl">
-              نصمم تجربة متكاملة تربط المرضى بالصيدليات المناوبة المفتوحة ومندوبي التوصيل المعتمدين
-              عبر بنية تقنية فورية تدعم التتبع الحي، المحادثات الصوتية، وحماية الوصفات الطبية.
+              {t('services.heroDesc')}
             </p>
 
-            {/* الزر المتوهج الوحيد المطابق للصورة */}
+            {/* الزر المتوهج */}
             <div className="pt-1.5">
               <Link
                 href="/pharmacies"
-                className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-gradient-to-l from-[#5eead4] via-[#2dd4bf] to-[#34d399] hover:brightness-105 text-slate-950 text-xs sm:text-sm font-black shadow-[0_12px_35px_rgba(45,212,191,0.35)] transition-all duration-300 hover:-translate-y-0.5"
+                className={`inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl ${
+                  isRTL ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                } from-[#5eead4] via-[#2dd4bf] to-[#34d399] hover:brightness-105 text-slate-950 text-xs sm:text-sm font-black shadow-[0_12px_35px_rgba(45,212,191,0.35)] transition-all duration-300 hover:-translate-y-0.5`}
               >
                 <Search className="w-4 h-4 stroke-[2.5]" />
-                <span>استعرض الصيدليات المناوبة</span>
+                <span>{t('services.heroCta')}</span>
               </Link>
             </div>
           </div>
 
-          {/* العمود الأيسر (5 أعمدة): المشهد الأيزومتري ثلاثي الأبعاد الكامل */}
+          {/* عمود المشهد الأيزومتري ثلاثي الأبعاد المدمج بلا حواف (5 أعمدة) */}
           <div className="lg:col-span-5 flex items-center justify-center relative">
             <ParallaxDepthLayer
               offset={heroParallax.offset}
@@ -555,10 +592,11 @@ export default function ServicesShowcasePage() {
               className="w-full flex items-center justify-center"
             >
               <Transparent3DRender
-                basePath="/services-hero-3d"
-                alt="منظومة صيدليتي الذكية ثلاثية الأبعاد"
-                className="w-full h-[290px] sm:h-[340px] lg:h-[370px]"
-                imgClassName="w-full h-full object-contain scale-[1.06]"
+                key={heroBasePath}
+                basePath={heroBasePath}
+                alt={t('services.heroImgAlt')}
+                className="w-full h-[300px] sm:h-[360px] lg:h-[390px]"
+                imgClassName="w-full h-full object-contain"
                 floatClassName="sp-srv-float-slow"
                 featherEdges
               />
@@ -573,10 +611,10 @@ export default function ServicesShowcasePage() {
       <section className="space-y-6">
         <div className="space-y-1.5 px-1">
           <h2 className="text-xl sm:text-2xl lg:text-[26px] font-black text-white tracking-tight">
-            كيف تعمل المنصة؟ رحلة الدواء في 4 خطوات
+            {t('services.workflowTitle')}
           </h2>
           <p className="text-xs sm:text-sm text-slate-400">
-            تسلسل تشغيلي سلس يضمن وصول طلبك بأقل وقت وأعلى درجة موثوقية
+            {t('services.workflowSubtitle')}
           </p>
         </div>
 
@@ -595,14 +633,14 @@ export default function ServicesShowcasePage() {
           <div className="space-y-2">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[11px] font-black text-emerald-300">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>معيار جودة معتمد</span>
+              <span>{t('services.slaBadge')}</span>
             </div>
 
             <h2 className="text-lg sm:text-xl lg:text-2xl font-black text-white">
-              مصفوفة الخدمات ومستويات التشغيل المعتمدة (SLA)
+              {t('services.slaTitle')}
             </h2>
             <p className="text-xs sm:text-sm text-slate-400">
-              التزام تشغيلي صارم يضمن موثوقية الاستجابة وسلامة نقل المستحضرات الدوائية في جميع الأوقات.
+              {t('services.slaSubtitle')}
             </p>
           </div>
 
@@ -610,8 +648,8 @@ export default function ServicesShowcasePage() {
             href="/requests"
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-xs font-black text-cyan-200 transition"
           >
-            <span>الانتقال إلى لوحة الطلبات</span>
-            <ArrowLeft className="w-4 h-4" />
+            <span>{t('services.slaCta')}</span>
+            {isRTL ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
           </Link>
         </div>
 
@@ -620,7 +658,7 @@ export default function ServicesShowcasePage() {
             const Icon = item.icon;
             return (
               <div
-                key={item.title}
+                key={item.titleKey}
                 className="rounded-2xl bg-white/[0.02] hover:bg-white/[0.04] border border-white/[0.07] hover:border-cyan-400/35 p-5 space-y-3 transition"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -630,13 +668,13 @@ export default function ServicesShowcasePage() {
                     <Icon className="w-5 h-5" />
                   </div>
                   <span className="px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/10 text-[11px] font-black text-cyan-200">
-                    {item.metric}
+                    {t(item.metricKey)}
                   </span>
                 </div>
 
                 <div className="space-y-1">
-                  <h3 className="text-sm font-black text-white">{item.title}</h3>
-                  <p className="text-xs text-slate-400 leading-relaxed">{item.description}</p>
+                  <h3 className="text-sm font-black text-white">{t(item.titleKey)}</h3>
+                  <p className="text-xs text-slate-400 leading-relaxed">{t(item.descKey)}</p>
                 </div>
               </div>
             );
@@ -646,11 +684,11 @@ export default function ServicesShowcasePage() {
         <div className="pt-2 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400 border-t border-white/[0.06]">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>جميع المناديب يخضعون للتحقق والتقييم المستمر لضمان أعلى درجات الأمانة.</span>
+            <span>{t('services.slaFooterSecurity')}</span>
           </div>
           <div className="flex items-center gap-2 text-cyan-300 font-bold">
             <Radio className="w-3.5 h-3.5 animate-pulse" />
-            <span>جاهزية النظام: نشط 24/7</span>
+            <span>{t('services.slaFooterStatus')}</span>
           </div>
         </div>
       </section>

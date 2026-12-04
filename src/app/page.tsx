@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
+  ArrowRight,
   Building2,
   CheckCircle2,
   Globe,
@@ -14,6 +15,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { useUserRole } from '@/lib/useUserRole';
+import { useLanguage } from '@/context/LanguageContext';
 
 const transparentImageCache = new Map<string, string>();
 
@@ -259,6 +261,7 @@ function Transparent3DAsset({
 export default function WelcomePage() {
   const router = useRouter();
   const { user, role, loading } = useUserRole();
+  const { dir, isRTL, t } = useLanguage();
 
   const normalizedRole = String(role || 'guest').toLowerCase();
   const isLoggedIn = !loading && Boolean(user) && normalizedRole !== 'guest';
@@ -278,11 +281,11 @@ export default function WelcomePage() {
   if (!loading && isLoggedIn) {
     return (
       <div
-        dir="rtl"
+        dir={dir}
         className="min-h-[calc(100vh-6rem)] flex flex-col items-center justify-center gap-3 text-center px-4"
       >
         <Loader2 className="w-8 h-8 text-cyan-400 animate-spin" />
-        <p className="text-sm font-black text-white">جاري توجيهك مباشرة إلى حسابك...</p>
+        <p className="text-sm font-black text-white">{t('common.redirectingAccount')}</p>
       </div>
     );
   }
@@ -298,9 +301,12 @@ export default function WelcomePage() {
     }
   };
 
+  const ForwardArrow = isRTL ? ArrowLeft : ArrowRight;
+  const textAlignClass = isRTL ? 'text-right' : 'text-left';
+
   return (
     <div
-      dir="rtl"
+      dir={dir}
       className="relative min-h-[calc(100vh-6rem)] flex flex-col justify-between overflow-hidden"
     >
       <style>{`
@@ -334,7 +340,7 @@ export default function WelcomePage() {
         <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#07111e]/90 border border-cyan-500/20 shadow-md">
           <Globe className="w-3.5 h-3.5 text-cyan-400" />
           <span className="text-[11px] sm:text-xs font-extrabold text-slate-300">
-            منظومة الرعاية الصيدلانية واللوجستيات الطبية
+            {t('brand.tagline')}
           </span>
           <span className="text-white/20">|</span>
           <span
@@ -346,40 +352,42 @@ export default function WelcomePage() {
         </div>
 
         <h1 className="text-3xl sm:text-5xl lg:text-[52px] font-black text-white tracking-tight leading-[1.2]">
-          البنية الرقمية المتكاملة{' '}
-          <span className="text-transparent bg-clip-text bg-gradient-to-l from-emerald-300 via-teal-200 to-cyan-300">
-            لوصول الدواء بأمان
+          {t('home.heroTitle1')}{' '}
+          <span
+            className={`text-transparent bg-clip-text ${
+              isRTL ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+            } from-emerald-300 via-teal-200 to-cyan-300`}
+          >
+            {t('home.heroTitle2')}
           </span>
         </h1>
 
         <p className="max-w-2xl mx-auto text-xs sm:text-sm text-slate-400 font-medium leading-relaxed">
-          نربط المرضى بالصيدليات المناوبة ومندوبي التوصيل المعتمدين في بيئة تشغيلية موثوقة تضمن سرعة الاستجابة وسلامة التسليم على مدار الساعة.
+          {t('home.heroDesc')}
         </p>
       </section>
 
-      {/* 2. نطاق الأعمال: كيف تعمل المنظومة؟ (في الأعلى للتعريف بالمنظمة) */}
+      {/* 2. نطاق الأعمال: كيف تعمل المنظومة؟ */}
       <section className="relative z-10 max-w-5xl mx-auto w-full py-6 px-4 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-white/[0.08] pb-4">
           <div>
             <span className="text-[11px] font-black tracking-wider text-cyan-400">
-              نطاق الأعمال
+              {t('home.scopeBadge')}
             </span>
             <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5">
-              كيف تعمل المنظومة؟
+              {t('home.howItWorksTitle')}
             </h2>
           </div>
-          <p className="text-xs text-slate-400 font-medium">
-            تنظيم واضح يربط الصيدلية، المريض، ومندوب التوصيل.
-          </p>
+          <p className="text-xs text-slate-400 font-medium">{t('home.howItWorksSub')}</p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-right">
+        <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 ${textAlignClass}`}>
           {/* بطاقة 01 */}
           <div className="group rounded-[22px] bg-[#070f1b]/95 border border-white/[0.09] hover:border-cyan-400/40 p-5 flex items-center gap-4 transition-colors">
             <Transparent3DAsset
               baseName="welcome-pharmacy-3d"
               fallbackSrc="/card-pharmacy-3d.jpg"
-              alt="شبكة الصيدليات المناوبة"
+              alt={t('home.step1Title')}
               className="w-24 h-24 shrink-0"
               imgClassName="w-full h-full object-contain group-hover:scale-105 transition-transform"
               floatClassName="sp-float-slow"
@@ -392,10 +400,10 @@ export default function WelcomePage() {
                 </span>
               </div>
               <h3 className="text-sm sm:text-base font-black text-white leading-snug">
-                شبكة الصيدليات المناوبة
+                {t('home.step1Title')}
               </h3>
               <p className="text-[11px] sm:text-xs text-slate-400 leading-relaxed">
-                ربط لحظي بأقرب صيدلية مناوبة مفتوحة على مدار الساعة في كافة الولايات.
+                {t('home.step1Desc')}
               </p>
             </div>
           </div>
@@ -405,7 +413,7 @@ export default function WelcomePage() {
             <Transparent3DAsset
               baseName="welcome-logistics-3d"
               fallbackSrc="/card-delivery-3d.jpg"
-              alt="اللوجستيات الطبية والتوصيل"
+              alt={t('home.step2Title')}
               className="w-24 h-24 shrink-0"
               imgClassName="w-full h-full object-contain group-hover:scale-105 transition-transform"
               floatClassName="sp-float-alt"
@@ -418,10 +426,10 @@ export default function WelcomePage() {
                 </span>
               </div>
               <h3 className="text-sm sm:text-base font-black text-white leading-snug">
-                اللوجستيات الطبية والتوصيل
+                {t('home.step2Title')}
               </h3>
               <p className="text-[11px] sm:text-xs text-slate-400 leading-relaxed">
-                نقل الأدوية والوصفات عبر مناديب معتمدين وفق التسعيرة الرسمية ومعايير السلامة.
+                {t('home.step2Desc')}
               </p>
             </div>
           </div>
@@ -431,7 +439,7 @@ export default function WelcomePage() {
             <Transparent3DAsset
               baseName="welcome-chat-3d"
               fallbackSrc="/card-chat-3d.jpg"
-              alt="المتابعة والتواصل المؤمّن"
+              alt={t('home.step3Title')}
               className="w-24 h-24 shrink-0"
               imgClassName="w-full h-full object-contain group-hover:scale-105 transition-transform"
               floatClassName="sp-float-slow"
@@ -444,38 +452,38 @@ export default function WelcomePage() {
                 </span>
               </div>
               <h3 className="text-sm sm:text-base font-black text-white leading-snug">
-                المتابعة والتواصل المؤمّن
+                {t('home.step3Title')}
               </h3>
               <p className="text-[11px] sm:text-xs text-slate-400 leading-relaxed">
-                قنوات تواصل مباشرة ومشفّرة لتأكيد الوصفة الطبية ونقطة التسليم بدقة.
+                {t('home.step3Desc')}
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 3. بوابتي الدخول (في الأسفل لمن يرغب بالدخول كطالب دواء أو ديليفري) */}
+      {/* 3. بوابتي الدخول */}
       <section className="relative z-10 max-w-5xl mx-auto w-full py-6 px-4 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-white/[0.08] pb-4">
           <div>
             <span className="text-[11px] font-black tracking-wider text-emerald-400">
-              بوابات الدخول
+              {t('home.portalsBadge')}
             </span>
             <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5">
-              اختر مسارك للبدء
+              {t('home.choosePathTitle')}
             </h2>
           </div>
-          <p className="text-xs text-slate-400 font-medium">
-            سجّل الدخول كطالب دواء أو كمندوب توصيل معتمد.
-          </p>
+          <p className="text-xs text-slate-400 font-medium">{t('home.choosePathSub')}</p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-right">
-          {/* البطاقة الأولى (يمين): دخول كطالب دواء */}
+        <div className={`grid grid-cols-1 md:grid-cols-2 gap-5 ${textAlignClass}`}>
+          {/* البطاقة الأولى: دخول كطالب دواء */}
           <Link
             href={patientHref}
             onClick={() => handleSelectRole('patient')}
-            className="group relative overflow-hidden rounded-[24px] bg-gradient-to-bl from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-emerald-400/60 border border-emerald-400/25 p-6 flex items-center justify-between gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300"
+            className={`group relative overflow-hidden rounded-[24px] ${
+              isRTL ? 'bg-gradient-to-bl' : 'bg-gradient-to-br'
+            } from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-emerald-400/60 border border-emerald-400/25 p-6 flex items-center justify-between gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300`}
           >
             <div className="flex-1 min-w-0 space-y-3 z-10">
               <div className="flex items-center gap-2">
@@ -485,30 +493,34 @@ export default function WelcomePage() {
                 {isLoggedIn && !isCourier && (
                   <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-300 bg-emerald-500/15 px-2.5 py-1 rounded-full">
                     <CheckCircle2 className="w-3 h-3" />
-                    <span>حسابك الحالي</span>
+                    <span>{t('home.currentAccount')}</span>
                   </span>
                 )}
               </div>
 
               <div className="space-y-1.5">
                 <h3 className="text-lg sm:text-xl font-black text-white group-hover:text-emerald-300 transition-colors">
-                  دخول كطالب دواء
+                  {t('home.patientCardTitle')}
                 </h3>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  اطلب دواءك أو وصفتك الطبية وتعرّف على أقرب صيدلية مناوبة مفتوحة الآن.
+                  {t('home.patientCardDesc')}
                 </p>
               </div>
 
-              <div className="pt-1 inline-flex items-center gap-1.5 text-xs font-black text-emerald-300 group-hover:-translate-x-1 transition-transform">
-                <span>الدخول لطلب الدواء</span>
-                <ArrowLeft className="w-3.5 h-3.5" />
+              <div
+                className={`pt-1 inline-flex items-center gap-1.5 text-xs font-black text-emerald-300 ${
+                  isRTL ? 'group-hover:-translate-x-1' : 'group-hover:translate-x-1'
+                } transition-transform`}
+              >
+                <span>{t('home.patientCardCta')}</span>
+                <ForwardArrow className="w-3.5 h-3.5" />
               </div>
             </div>
 
             <Transparent3DAsset
               baseName="welcome-patient-3d"
               fallbackSrc="/hero-3d.jpg"
-              alt="طلب الدواء والوصفات الطبية"
+              alt={t('home.patientCardTitle')}
               className="w-32 h-32 sm:w-36 sm:h-36 shrink-0"
               imgClassName="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
               floatClassName="sp-float-alt"
@@ -516,11 +528,13 @@ export default function WelcomePage() {
             />
           </Link>
 
-          {/* البطاقة الثانية (يسار): دخول كديليفري */}
+          {/* البطاقة الثانية: دخول كديليفري */}
           <Link
             href={deliveryHref}
             onClick={() => handleSelectRole('courier')}
-            className="group relative overflow-hidden rounded-[24px] bg-gradient-to-bl from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-cyan-400/60 border border-cyan-400/25 p-6 flex items-center justify-between gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300"
+            className={`group relative overflow-hidden rounded-[24px] ${
+              isRTL ? 'bg-gradient-to-bl' : 'bg-gradient-to-br'
+            } from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-cyan-400/60 border border-cyan-400/25 p-6 flex items-center justify-between gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300`}
           >
             <div className="flex-1 min-w-0 space-y-3 z-10">
               <div className="flex items-center gap-2">
@@ -530,30 +544,34 @@ export default function WelcomePage() {
                 {isLoggedIn && isCourier && (
                   <span className="inline-flex items-center gap-1 text-[10px] font-black text-cyan-300 bg-cyan-500/15 px-2.5 py-1 rounded-full">
                     <CheckCircle2 className="w-3 h-3" />
-                    <span>حسابك الحالي</span>
+                    <span>{t('home.currentAccount')}</span>
                   </span>
                 )}
               </div>
 
               <div className="space-y-1.5">
                 <h3 className="text-lg sm:text-xl font-black text-white group-hover:text-cyan-300 transition-colors">
-                  دخول كديليفري
+                  {t('home.courierCardTitle')}
                 </h3>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  استقبل طلبات التوصيل الطبي القريبة من موقعك وتابع مهامك المعتمدة.
+                  {t('home.courierCardDesc')}
                 </p>
               </div>
 
-              <div className="pt-1 inline-flex items-center gap-1.5 text-xs font-black text-cyan-300 group-hover:-translate-x-1 transition-transform">
-                <span>الدخول إلى بوابة الديليفري</span>
-                <ArrowLeft className="w-3.5 h-3.5" />
+              <div
+                className={`pt-1 inline-flex items-center gap-1.5 text-xs font-black text-cyan-300 ${
+                  isRTL ? 'group-hover:-translate-x-1' : 'group-hover:translate-x-1'
+                } transition-transform`}
+              >
+                <span>{t('home.courierCardCta')}</span>
+                <ForwardArrow className="w-3.5 h-3.5" />
               </div>
             </div>
 
             <Transparent3DAsset
               baseName="welcome-delivery-3d"
               fallbackSrc="/card-delivery-3d.jpg"
-              alt="لوجستيات التوصيل الطبي والديليفري"
+              alt={t('home.courierCardTitle')}
               className="w-32 h-32 sm:w-36 sm:h-36 shrink-0"
               imgClassName="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
               floatClassName="sp-float-slow"
@@ -569,20 +587,20 @@ export default function WelcomePage() {
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 font-bold text-slate-300">
             <span className="inline-flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>تشغيل مستمر 24/7</span>
+              <span>{t('home.footer247')}</span>
             </span>
             <span className="text-slate-600">•</span>
-            <span className="text-slate-400">تغطية 81 ولاية</span>
+            <span className="text-slate-400">{t('home.footer81')}</span>
             <span className="text-slate-600">•</span>
-            <span className="text-slate-400">توثيق كامل لمسار الطلب</span>
+            <span className="text-slate-400">{t('home.footerAudit')}</span>
           </div>
 
           <Link
             href="/hub"
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-cyan-300 font-black text-xs transition"
           >
-            <span>استعراض الموقع مباشرة</span>
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>{t('home.browseDirect')}</span>
+            <ForwardArrow className="w-3.5 h-3.5" />
           </Link>
         </div>
       </footer>

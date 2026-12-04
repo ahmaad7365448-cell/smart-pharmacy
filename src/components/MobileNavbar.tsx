@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase, getUserWithProfile, ADMIN_EMAIL } from "@/lib/supabase";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   Pill,
   MapPin,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 
 export default function MobileNavbar() {
+  const { t, dir, isRTL } = useLanguage();
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -78,37 +80,37 @@ export default function MobileNavbar() {
     user?.user_metadata?.full_name ||
     user?.user_metadata?.name ||
     user?.email?.split("@")[0] ||
-    "حسابي";
+    t("nav.myAccount");
 
   const roleBadge = isAdmin
-    ? "مدير النظام"
+    ? t("nav.roleAdmin")
     : isApprovedCourier
-    ? "مندوب توصيل معتمد"
+    ? t("nav.roleApprovedCourier")
     : isPendingCourier
-    ? "بانتظار الاعتماد"
-    : "طالب دواء";
+    ? t("nav.rolePendingCourier")
+    : t("nav.rolePatient");
 
   const accountHref = isPendingCourier ? "/auth/courier" : user ? "/account" : "/auth/patient";
 
   // بناء الروابط ديناميكياً حسب نوع الحساب وصلاحيته
   const navPages = [
     {
-      desktopLabel: "الرئيسية",
-      mobileLabel: "الصفحة الرئيسية",
+      desktopLabel: t("nav.home"),
+      mobileLabel: t("nav.homeMobile"),
       href: "/",
       icon: <Home className="w-4 h-4 text-cyan-400 shrink-0" />,
     },
     {
-      desktopLabel: "الصيدليات",
-      mobileLabel: "الصيدليات المناوبة",
+      desktopLabel: t("nav.pharmacies"),
+      mobileLabel: t("nav.pharmaciesMobile"),
       href: "/pharmacies",
       icon: <MapPin className="w-4 h-4 text-sky-400 shrink-0" />,
     },
     ...(isPendingCourier
       ? [
           {
-            desktopLabel: "حالة التوثيق",
-            mobileLabel: "حالة طلب الاعتماد",
+            desktopLabel: t("nav.verificationStatus"),
+            mobileLabel: t("nav.verificationStatusMobile"),
             href: "/auth/courier",
             icon: <Clock className="w-4 h-4 text-amber-400 shrink-0" />,
           },
@@ -116,8 +118,10 @@ export default function MobileNavbar() {
       : user
       ? [
           {
-            desktopLabel: isApprovedCourier ? "طلبات التوصيل" : "طلباتي",
-            mobileLabel: isApprovedCourier ? "طلبات التوصيل المتاحة" : "طلبات الأدوية الخاصة بي",
+            desktopLabel: isApprovedCourier ? t("nav.deliveryRequests") : t("nav.myRequests"),
+            mobileLabel: isApprovedCourier
+              ? t("nav.deliveryRequestsMobile")
+              : t("nav.myRequestsMobile"),
             href: "/requests",
             icon: isApprovedCourier ? (
               <Truck className="w-4 h-4 text-cyan-400 shrink-0" />
@@ -126,8 +130,8 @@ export default function MobileNavbar() {
             ),
           },
           {
-            desktopLabel: "المحادثات",
-            mobileLabel: "المحادثات الخاصة",
+            desktopLabel: t("nav.messages"),
+            mobileLabel: t("nav.messagesMobile"),
             href: "/messages",
             icon: <MessageSquare className="w-4 h-4 text-teal-400 shrink-0" />,
           },
@@ -136,22 +140,22 @@ export default function MobileNavbar() {
     ...(isAdmin
       ? [
           {
-            desktopLabel: "الإدارة",
-            mobileLabel: "لوحة مراجعة المندوبين",
+            desktopLabel: t("nav.admin"),
+            mobileLabel: t("nav.adminMobile"),
             href: "/admin",
             icon: <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />,
           },
         ]
       : []),
     {
-      desktopLabel: "تواصل معنا",
-      mobileLabel: "تواصل معنا والدعم",
+      desktopLabel: t("nav.contact"),
+      mobileLabel: t("nav.contactMobile"),
       href: "/contact",
       icon: <PhoneCall className="w-4 h-4 text-emerald-400 shrink-0" />,
     },
     {
-      desktopLabel: "الخصوصية",
-      mobileLabel: "سياسة الخصوصية",
+      desktopLabel: t("nav.privacy"),
+      mobileLabel: t("nav.privacyMobile"),
       href: "/privacy",
       icon: <ShieldCheck className="w-4 h-4 text-slate-400 shrink-0" />,
     },
@@ -159,19 +163,19 @@ export default function MobileNavbar() {
 
   // شريط التنقل السفلي للهاتف متكيف حسب الحالة
   const bottomTabs = [
-    { label: "الرئيسية", href: "/", icon: Home },
-    { label: "الصيدليات", href: "/pharmacies", icon: MapPin },
+    { label: t("nav.home"), href: "/", icon: Home },
+    { label: t("nav.pharmacies"), href: "/pharmacies", icon: MapPin },
     isPendingCourier
-      ? { label: "التوثيق", href: "/auth/courier", icon: Clock }
+      ? { label: t("nav.tabVerification"), href: "/auth/courier", icon: Clock }
       : user
       ? {
-          label: isApprovedCourier ? "التوصيل" : "طلباتي",
+          label: isApprovedCourier ? t("nav.tabDelivery") : t("nav.myRequests"),
           href: "/requests",
           icon: isApprovedCourier ? Truck : ClipboardList,
         }
-      : { label: "الدعم", href: "/contact", icon: PhoneCall },
+      : { label: t("nav.tabSupport"), href: "/contact", icon: PhoneCall },
     {
-      label: user ? "حسابي" : "الدخول",
+      label: user ? t("nav.myAccount") : t("nav.tabLogin"),
       href: accountHref,
       icon: user ? User : UserPlus,
     },
@@ -180,18 +184,24 @@ export default function MobileNavbar() {
   return (
     <>
       {/* الشريط العلوي المتجاوب */}
-      <header className="sticky top-0 z-40 border-b border-slate-800/70 bg-[#090d16]/90 backdrop-blur-xl">
+      <header
+        dir={dir}
+        className="sticky top-0 z-40 border-b border-slate-800/70 bg-[#090d16]/90 backdrop-blur-xl"
+      >
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
-          {/* اليمين: الشعار */}
+          {/* الشعار */}
           <Link className="flex items-center gap-2.5 group shrink-0" href="/">
             <div className="p-2 bg-gradient-to-tr from-cyan-500/20 to-indigo-500/20 rounded-xl border border-cyan-400/30 group-hover:border-cyan-400/60 transition">
               <Pill className="w-5 h-5 sm:w-6 sm:h-6 text-cyan-400" />
             </div>
             <div className="flex flex-col">
               <span className="font-bold text-base sm:text-lg tracking-tight whitespace-nowrap bg-gradient-to-l from-white via-slate-200 to-cyan-300 bg-clip-text text-transparent">
-                صيدليتي الذكية
+                {t("nav.brandName")}
               </span>
-              <span className="text-[9px] text-slate-400 -mt-1 tracking-wider whitespace-nowrap">
+              <span
+                dir="ltr"
+                className="text-[9px] text-slate-400 -mt-1 tracking-wider whitespace-nowrap"
+              >
                 SMART PHARMACY
               </span>
             </div>
@@ -218,7 +228,7 @@ export default function MobileNavbar() {
             })}
           </nav>
 
-          {/* اليسار: زر الحساب الموحّد + زر القائمة للهاتف */}
+          {/* زر الحساب الموحّد + زر القائمة للهاتف */}
           <div className="flex items-center gap-2 shrink-0">
             {user ? (
               <Link
@@ -234,7 +244,7 @@ export default function MobileNavbar() {
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-l from-cyan-500 to-teal-500 text-slate-950 font-extrabold text-xs hover:opacity-95 transition shadow-md shadow-cyan-500/20"
               >
                 <UserPlus className="w-4 h-4 shrink-0" />
-                <span>دخول / تسجيل</span>
+                <span>{t("nav.loginRegister")}</span>
               </Link>
             )}
 
@@ -242,7 +252,7 @@ export default function MobileNavbar() {
             <button
               type="button"
               onClick={() => setMenuOpen((prev) => !prev)}
-              aria-label="القائمة"
+              aria-label={t("nav.menuAriaLabel")}
               aria-expanded={menuOpen}
               className="lg:hidden w-11 h-11 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/90 hover:border-cyan-500/50 flex flex-col items-center justify-center gap-1.5 transition-all active:scale-95"
             >
@@ -268,13 +278,17 @@ export default function MobileNavbar() {
 
       {/* القائمة الجانبية للهاتف فقط */}
       {menuOpen && (
-        <div dir="rtl" className="lg:hidden fixed inset-0 z-50 flex justify-end">
+        <div dir={dir} className="lg:hidden fixed inset-0 z-50 flex justify-end">
           <div
             onClick={() => setMenuOpen(false)}
             className="fixed inset-0 bg-[#04070E]/80 backdrop-blur-sm"
           />
 
-          <aside className="relative z-10 w-full max-w-xs sm:max-w-sm h-full bg-[#0A101E] border-r border-slate-800 shadow-2xl flex flex-col justify-between overflow-y-auto">
+          <aside
+            className={`relative z-10 w-full max-w-xs sm:max-w-sm h-full bg-[#0A101E] ${
+              isRTL ? "border-r" : "border-l"
+            } border-slate-800 shadow-2xl flex flex-col justify-between overflow-y-auto`}
+          >
             <div className="p-4 space-y-5">
               {/* رأس القائمة */}
               <div className="flex items-center justify-between border-b border-slate-800/80 pb-3.5">
@@ -282,13 +296,13 @@ export default function MobileNavbar() {
                   <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center">
                     <Pill className="w-5 h-5 text-cyan-400" />
                   </div>
-                  <span className="text-sm font-extrabold text-white">صيدليتي الذكية</span>
+                  <span className="text-sm font-extrabold text-white">{t("nav.brandName")}</span>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => setMenuOpen(false)}
-                  aria-label="إغلاق"
+                  aria-label={t("nav.closeAriaLabel")}
                   className="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-slate-700 flex items-center justify-center transition"
                 >
                   <X className="w-4 h-4" />
@@ -307,10 +321,14 @@ export default function MobileNavbar() {
                     </div>
                     <div>
                       <p className="text-xs font-extrabold text-white">{displayName}</p>
-                      <p className="text-[11px] text-emerald-300">{roleBadge} • إدارة الحساب</p>
+                      <p className="text-[11px] text-emerald-300">
+                        {roleBadge} • {t("nav.manageAccount")}
+                      </p>
                     </div>
                   </div>
-                  <ChevronLeft className="w-4 h-4 text-cyan-400" />
+                  <ChevronLeft
+                    className={`w-4 h-4 text-cyan-400 ${isRTL ? "" : "rotate-180"}`}
+                  />
                 </Link>
               ) : (
                 <div className="space-y-2">
@@ -323,11 +341,11 @@ export default function MobileNavbar() {
                         <UserPlus className="w-5 h-5" />
                       </div>
                       <div>
-                        <p className="text-xs font-extrabold">دخول / تسجيل طالب دواء</p>
-                        <p className="text-[10px] opacity-80">مجاني 100% للمرضى</p>
+                        <p className="text-xs font-extrabold">{t("nav.patientLoginTitle")}</p>
+                        <p className="text-[10px] opacity-80">{t("nav.patientLoginSub")}</p>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4" />
+                    <ChevronLeft className={`w-4 h-4 ${isRTL ? "" : "rotate-180"}`} />
                   </Link>
 
                   <Link
@@ -336,9 +354,11 @@ export default function MobileNavbar() {
                   >
                     <div className="flex items-center gap-2.5">
                       <Truck className="w-4 h-4 text-cyan-400" />
-                      <span className="text-xs font-bold">بوابة مندوبي الدليفري</span>
+                      <span className="text-xs font-bold">{t("nav.courierPortal")}</span>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-slate-500" />
+                    <ChevronLeft
+                      className={`w-4 h-4 text-slate-500 ${isRTL ? "" : "rotate-180"}`}
+                    />
                   </Link>
                 </div>
               )}
@@ -363,7 +383,9 @@ export default function MobileNavbar() {
                         </div>
                         <span className="text-xs font-bold">{item.mobileLabel}</span>
                       </div>
-                      <ChevronLeft className="w-4 h-4 text-slate-500" />
+                      <ChevronLeft
+                        className={`w-4 h-4 text-slate-500 ${isRTL ? "" : "rotate-180"}`}
+                      />
                     </Link>
                   );
                 })}
@@ -376,13 +398,13 @@ export default function MobileNavbar() {
                   className="w-full flex items-center justify-center gap-2 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 hover:bg-rose-500/20 text-xs font-bold transition"
                 >
                   <LogOut className="w-4 h-4" />
-                  <span>تسجيل الخروج</span>
+                  <span>{t("nav.signOut")}</span>
                 </button>
               )}
             </div>
 
             <div className="p-4 border-t border-slate-800/80 text-center text-[10px] text-slate-500">
-              صيدليتي الذكية © 2026
+              {t("nav.copyright")}
             </div>
           </aside>
         </div>
@@ -390,7 +412,7 @@ export default function MobileNavbar() {
 
       {/* شريط التنقل السفلي للهاتف فقط */}
       <nav
-        dir="rtl"
+        dir={dir}
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#090d16]/95 backdrop-blur-xl border-t border-slate-800/80 px-2 py-1.5"
       >
         <div className="grid grid-cols-4 gap-1">
