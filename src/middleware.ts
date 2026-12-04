@@ -11,15 +11,16 @@ export async function middleware(request: NextRequest) {
   if (code && pathname !== '/auth/callback') {
     const callbackUrl = new URL('/auth/callback', request.url);
     callbackUrl.searchParams.set('code', code);
-    callbackUrl.searchParams.set('next', pathname);
+    callbackUrl.searchParams.set('next', pathname === '/' ? '/hub' : pathname);
     return NextResponse.redirect(callbackUrl);
   }
 
+  const isRootPath = pathname === '/';
   const isProtected = PROTECTED_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
 
-  if (!isProtected) {
+  if (!isRootPath && !isProtected) {
     return NextResponse.next();
   }
 
@@ -50,6 +51,42 @@ export async function middleware(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+
+  // إذا كان المستخدم مسجّل الدخول وفتح الصفحة الرئيسية، انقله فوراً من السيرفر وتخطَّ شاشة الاختيار
+  if (isRootPath) {
+    if (!user) {
+      return response;
+    }
+
+    let resolvedRole = String(
+      user.app_metadata?.role || user.user_metadata?.role || ''
+    ).toLowerCase();
+
+    if (resolvedRole !== 'admin' && resolvedRole !== 'super_admin') {
+      try {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle();
+        if (profile?.role) {
+          resolvedRole = String(profile.role).toLowerCase();
+        }
+      } catch {
+        // تجاهل واستخدم الدور الافتراضي
+      }
+    }
+
+    const targetPath =
+      resolvedRole === 'admin' || resolvedRole === 'super_admin' ? '/admin' : '/hub';
+    const redirectResponse = NextResponse.redirect(new URL(targetPath, request.url));
+
+    response.cookies.getAll().forEach((cookie) => {
+      redirectResponse.cookies.set(cookie.name, cookie.value);
+    });
+
+    return redirectResponse;
+  }
 
   if (!user) {
     const loginUrl = new URL('/login', request.url);

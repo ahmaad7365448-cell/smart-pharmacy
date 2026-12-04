@@ -282,19 +282,20 @@ export default function WelcomePage() {
     normalizedRole === 'courier' ||
     (normalizedRole !== 'patient' && savedEntryRole === 'courier');
 
-  // توجيه أي مستخدم مسجّل دخول (بما في ذلك فيسبوك/جوجل) مباشرة دون شاشة الاختيار
+  // توجيه أي مستخدم مسجّل دخول مباشرة مع انتقال إجباري احتياطي على Safari
   useEffect(() => {
     if (loading || !isAuthenticated) return;
 
-    if (typeof window !== 'undefined' && window.location.hash === '#_=_') {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    }
+    const target = isAdmin ? '/admin' : '/hub';
+    router.replace(target);
 
-    if (isAdmin) {
-      router.replace('/admin');
-    } else {
-      router.replace('/hub');
-    }
+    const fallbackTimer = setTimeout(() => {
+      if (typeof window !== 'undefined' && window.location.pathname === '/') {
+        window.location.replace(target);
+      }
+    }, 300);
+
+    return () => clearTimeout(fallbackTimer);
   }, [loading, isAuthenticated, isAdmin, router]);
 
   if (loading || isAuthenticated) {
@@ -311,12 +312,8 @@ export default function WelcomePage() {
     );
   }
 
-  const patientHref = isAuthenticated
-    ? '/hub'
-    : `/login?role=patient&redirectTo=${encodeURIComponent('/hub')}`;
-  const deliveryHref = isAuthenticated
-    ? '/hub'
-    : `/login?role=courier&redirectTo=${encodeURIComponent('/hub')}`;
+  const patientHref = `/login?role=patient&redirectTo=${encodeURIComponent('/hub')}`;
+  const deliveryHref = `/login?role=courier&redirectTo=${encodeURIComponent('/hub')}`;
 
   const handleSelectRole = (selectedRole: 'patient' | 'courier') => {
     try {
