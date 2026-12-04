@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createBrowserClient } from '@supabase/ssr';
@@ -52,6 +52,7 @@ function LoginPageContent() {
   const searchParams = useSearchParams();
   const supabase = useMemo(() => getSupabaseBrowser(), []);
   const { dir, isRTL, t } = useLanguage();
+  const hasRedirectedRef = useRef(false);
 
   const safeRedirectTo = useMemo(
     () => getSafeRedirectPath(searchParams.get('redirectTo')),
@@ -84,21 +85,47 @@ function LoginPageContent() {
 
   const routeUserByRole = useCallback(
     (userEmail?: string | null, profile?: Record<string, unknown> | null, metadataRole?: unknown) => {
+      if (hasRedirectedRef.current) return;
+      hasRedirectedRef.current = true;
+
+      if (typeof window !== 'undefined' && window.location.hash === '#_=_') {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+
       const normalizedEmail = (userEmail || '').trim().toLowerCase();
       const envAdmin = (process.env.NEXT_PUBLIC_ADMIN_EMAIL || '').trim().toLowerCase();
-      const rawRole = String(profile?.role || metadataRole || 'patient')
+
+      let storedRole: string | null = null;
+      try {
+        storedRole = window.localStorage.getItem('sp_entry_role');
+      } catch {
+        // تجاهل
+      }
+
+      const profileRole = String(profile?.role || '')
         .trim()
         .toLowerCase();
+      const metaRole = String(metadataRole || '')
+        .trim()
+        .toLowerCase();
+
+      const resolvedRole =
+        profileRole && profileRole !== 'guest'
+          ? profileRole
+          : metaRole && metaRole !== 'guest'
+            ? metaRole
+            : roleParam || storedRole || 'patient';
 
       const isAdmin =
         normalizedEmail === PRIMARY_ADMIN_EMAIL ||
         (envAdmin !== '' && normalizedEmail === envAdmin) ||
         profile?.is_admin === true ||
-        rawRole === 'admin';
+        resolvedRole === 'admin' ||
+        resolvedRole === 'super_admin';
 
       if (isAdmin) {
         router.replace('/admin');
-      } else if (rawRole === 'courier') {
+      } else if (resolvedRole === 'courier') {
         const isApproved = profile?.approval_status === 'approved';
         if (!isApproved) {
           router.replace('/auth/courier');
@@ -108,40 +135,74 @@ function LoginPageContent() {
       } else {
         router.replace(safeRedirectTo || '/hub');
       }
-      router.refresh();
     },
-    [router, safeRedirectTo]
+    [roleParam, router, safeRedirectTo]
   );
 
   useEffect(() => {
     let mounted = true;
 
+    async function redirectAuthenticatedUser(authUser: {
+      id: string;
+      email?: string | null;
+      user_metadata?: Record<string, unknown>;
+    }) {
+      try {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role, is_admin, approval_status')
+          .eq('id', authUser.id)
+          .maybeSingle();
+
+        if (mounted) {
+          routeUserByRole(authUser.email, profile, authUser.user_metadata?.role);
+        }
+      } catch {
+        if (mounted) {
+          routeUserByRole(authUser.email, null, authUser.user_metadata?.role);
+        }
+      }
+    }
+
     async function checkActiveSession() {
       try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+
+        if (session?.user) {
+          await redirectAuthenticatedUser(session.user);
+          return;
+        }
+
         const {
           data: { user: authUser },
         } = await supabase.auth.getUser();
 
         if (authUser) {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('role, is_admin, approval_status')
-            .eq('id', authUser.id)
-            .maybeSingle();
-
-          if (mounted) {
-            routeUserByRole(authUser.email, profile, authUser.user_metadata?.role);
-          }
+          await redirectAuthenticatedUser(authUser);
           return;
         }
       } finally {
-        if (mounted) setCheckingSession(false);
+        if (mounted && !hasRedirectedRef.current) {
+          setCheckingSession(false);
+        }
       }
     }
 
     checkActiveSession();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session?.user) {
+        void redirectAuthenticatedUser(session.user);
+      }
+    });
+
     return () => {
       mounted = false;
+      subscription.unsubscribe();
     };
   }, [routeUserByRole, supabase]);
 
@@ -383,7 +444,7 @@ function LoginPageContent() {
                       placeholder="name@example.com"
                       className={`w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 ${
                         isRTL ? 'pr-11 pl-4' : 'pl-11 pr-4'
-                      } text-sm text-white text-left outline-none transition`}
+                      } text-base sm:text-sm text-white text-left outline-none transition`}
                     />
                   </div>
                 </div>
@@ -417,7 +478,7 @@ function LoginPageContent() {
                       onChange={(e) => setPassword(e.target.value)}
                       onKeyUp={(e) => setCapsLockOn(e.getModifierState('CapsLock'))}
                       placeholder="••••••••••••"
-                      className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-11 text-sm text-white text-left outline-none transition"
+                      className="w-full bg-[#060a14] border border-slate-800 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-11 text-base sm:text-sm text-white text-left outline-none transition"
                     />
                     <button
                       type="button"
@@ -527,7 +588,7 @@ function LoginPageContent() {
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder={t('login.newPasswordPlaceholder')}
-                      className="w-full bg-[#0a101d] border border-slate-700 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-11 text-sm text-white text-left outline-none transition"
+                      className="w-full bg-[#0a101d] border border-slate-700 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3.5 pr-11 pl-11 text-base sm:text-sm text-white text-left outline-none transition"
                     />
                     <button
                       type="button"

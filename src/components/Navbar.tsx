@@ -38,7 +38,7 @@ const LANG_OPTIONS: { code: Language; label: string }[] = [
   { code: 'tr', label: 'TR' },
 ];
 
-function BrandLogo({ sizeClass = 'w-10 h-10 sm:w-11 sm:h-11' }: { sizeClass?: string }) {
+function BrandLogo({ sizeClass = 'w-9 h-9 sm:w-11 sm:h-11' }: { sizeClass?: string }) {
   return (
     <div
       className={`relative ${sizeClass} rounded-2xl overflow-hidden bg-gradient-to-br from-cyan-400/25 via-teal-500/20 to-[#071322] border border-cyan-400/50 flex items-center justify-center shadow-[0_0_25px_rgba(34,211,238,0.32)] shrink-0`}
@@ -47,7 +47,7 @@ function BrandLogo({ sizeClass = 'w-10 h-10 sm:w-11 sm:h-11' }: { sizeClass?: st
         viewBox="0 0 48 48"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="w-7 h-7 sm:w-8 sm:h-8 drop-shadow-[0_0_8px_rgba(34,211,238,0.65)]"
+        className="w-6 h-6 sm:w-8 sm:h-8 drop-shadow-[0_0_8px_rgba(34,211,238,0.65)]"
         aria-hidden="true"
       >
         <defs>
@@ -103,7 +103,7 @@ function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
   return (
     <div
       dir="ltr"
-      className={`inline-flex items-center rounded-xl bg-white/[0.04] border border-white/10 p-0.5 ${
+      className={`inline-flex items-center rounded-xl bg-white/[0.04] border border-white/10 p-0.5 shrink-0 ${
         compact ? 'gap-0.5' : 'gap-1'
       }`}
     >
@@ -114,7 +114,9 @@ function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
             key={opt.code}
             type="button"
             onClick={() => setLang(opt.code)}
-            className={`px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-black transition cursor-pointer ${
+            className={`${
+              compact ? 'px-1.5 py-1 text-[10px]' : 'px-2 py-1 text-[11px]'
+            } rounded-lg font-black transition cursor-pointer ${
               active
                 ? 'bg-gradient-to-r from-cyan-400 to-teal-400 text-slate-950 shadow-sm'
                 : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
@@ -140,7 +142,7 @@ export default function Navbar() {
   const [courierApproval, setCourierApproval] = useState<string>('pending');
 
   const normalizedRole = String(role || 'guest').toLowerCase();
-  const isLoggedIn = !loading && Boolean(user) && normalizedRole !== 'guest';
+  const isLoggedIn = !loading && Boolean(user);
   const isAdmin = normalizedRole === 'admin' || normalizedRole === 'super_admin';
   const isCourier = normalizedRole === 'courier';
 
@@ -216,7 +218,6 @@ export default function Navbar() {
       await supabase.auth.signOut();
       setMobileMenuOpen(false);
       router.replace('/login');
-      router.refresh();
     } finally {
       setLoggingOut(false);
     }
@@ -352,12 +353,16 @@ export default function Navbar() {
         ? t('nav.roleCourierPending')
         : t('nav.rolePatient');
 
-  const userInitials = (user?.fullName || 'U')
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part: string) => part[0])
-    .join('');
+  const exactAccountName = (user?.fullName || '').trim();
+
+  const userInitials = useMemo(() => {
+    if (!exactAccountName) return 'U';
+    const words = exactAccountName.split(/\s+/).filter(Boolean);
+    return words
+      .slice(0, 2)
+      .map((part) => Array.from(part)[0] || '')
+      .join('');
+  }, [exactAccountName]);
 
   const ForwardChevron = isRTL ? ChevronLeft : ChevronRight;
 
@@ -365,21 +370,21 @@ export default function Navbar() {
     <>
       <header
         dir={dir}
-        className="sticky top-0 z-50 w-full bg-[#05080f]/85 backdrop-blur-2xl border-b border-white/[0.08] shadow-[0_10px_35px_rgba(0,0,0,0.55)]"
+        className="sticky top-0 z-50 w-full max-w-full overflow-x-clip bg-[#05080f]/85 backdrop-blur-2xl border-b border-white/[0.08] shadow-[0_10px_35px_rgba(0,0,0,0.55)]"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-2">
-          <Link href={homeHref} className="flex items-center gap-2.5 group shrink-0">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+          <Link href={homeHref} className="flex items-center gap-2 sm:gap-2.5 group shrink-0">
             <div className="relative group-hover:scale-105 transition-transform">
               <BrandLogo />
               <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#05080f]" />
             </div>
             <div className="leading-tight">
-              <div className="text-sm sm:text-base font-black text-white tracking-tight group-hover:text-cyan-200 transition-colors">
+              <div className="text-[13px] sm:text-base font-black text-white tracking-tight whitespace-nowrap group-hover:text-cyan-200 transition-colors">
                 {t('brand.name')}
               </div>
               <div
                 dir="ltr"
-                className="text-[9px] sm:text-[10px] font-black tracking-[0.18em] text-cyan-400 uppercase"
+                className="text-[8px] sm:text-[10px] font-black tracking-[0.12em] sm:tracking-[0.18em] text-cyan-400 uppercase whitespace-nowrap"
               >
                 SMART PHARMACY 3D
               </div>
@@ -451,10 +456,12 @@ export default function Navbar() {
                   href="/account"
                   className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-extrabold text-white transition"
                 >
-                  <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-cyan-400 to-teal-400 text-slate-950 font-black text-[11px] flex items-center justify-center">
+                  <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-cyan-400 to-teal-400 text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0 overflow-hidden">
                     {userInitials}
                   </span>
-                  <span className="max-w-[100px] truncate">{user?.fullName || t('nav.myAccount')}</span>
+                  <span className="max-w-[120px] truncate leading-normal">
+                    {exactAccountName || t('nav.myAccount')}
+                  </span>
                 </Link>
 
                 <button
@@ -478,25 +485,25 @@ export default function Navbar() {
             )}
           </div>
 
-          <div className="flex lg:hidden items-center gap-1.5">
+          <div className="flex lg:hidden items-center gap-1 sm:gap-1.5 min-w-0 shrink">
             <LanguageSwitcher compact />
 
             {isLoggedIn ? (
               <Link
                 href={isAdmin ? '/admin' : '/account'}
-                className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-900/90 border border-cyan-400/35 text-xs font-extrabold text-cyan-200"
+                className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-slate-900/90 border border-cyan-400/35 text-xs font-extrabold text-cyan-200 min-w-0 overflow-hidden"
               >
-                <span className="w-5 h-5 rounded-md bg-gradient-to-br from-cyan-400 to-teal-400 text-slate-950 font-black text-[10px] flex items-center justify-center">
+                <span className="w-5 h-5 rounded-md bg-gradient-to-br from-cyan-400 to-teal-400 text-slate-950 font-black text-[10px] flex items-center justify-center shrink-0 overflow-hidden">
                   {userInitials}
                 </span>
-                <span className="max-w-[64px] truncate">
-                  {isAdmin ? t('nav.adminTabShort') : user?.fullName?.split(' ')[0] || t('nav.myAccount')}
+                <span className="max-w-[54px] sm:max-w-[84px] truncate block leading-normal">
+                  {isAdmin ? t('nav.adminTabShort') : exactAccountName || t('nav.myAccount')}
                 </span>
               </Link>
             ) : (
               <Link
                 href="/login"
-                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-gradient-to-l from-cyan-400 to-teal-400 text-slate-950 text-[11px] font-black shadow-md shadow-cyan-500/20"
+                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-gradient-to-l from-cyan-400 to-teal-400 text-slate-950 text-[11px] font-black shadow-md shadow-cyan-500/20 shrink-0"
               >
                 <LogIn className="w-3.5 h-3.5" />
                 <span>{t('nav.signIn')}</span>
@@ -508,13 +515,13 @@ export default function Navbar() {
               aria-label={mobileMenuOpen ? t('nav.close') : t('nav.menu')}
               aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className={`relative h-10 px-2.5 rounded-xl border flex items-center gap-1.5 transition-all duration-300 cursor-pointer ${
+              className={`relative h-9 px-2 sm:px-2.5 rounded-xl border flex items-center gap-1.5 shrink-0 transition-all duration-300 cursor-pointer ${
                 mobileMenuOpen
                   ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200 shadow-[0_0_20px_rgba(34,211,238,0.25)]'
                   : 'bg-[#0b1324]/95 hover:bg-slate-800/90 border-white/15 hover:border-cyan-400/45 text-white'
               }`}
             >
-              <div className="w-4 h-3.5 flex flex-col justify-between items-end">
+              <div className="w-4 h-3.5 flex flex-col justify-between items-end shrink-0">
                 <span
                   className={`block h-[2px] rounded-full bg-current transition-all duration-300 origin-center ${
                     mobileMenuOpen ? 'w-4 translate-y-[6px] rotate-45' : 'w-4'
@@ -531,7 +538,7 @@ export default function Navbar() {
                   }`}
                 />
               </div>
-              <span className="text-[11px] font-black tracking-tight">
+              <span className="hidden xs:inline sm:inline text-[11px] font-black tracking-tight whitespace-nowrap">
                 {mobileMenuOpen ? t('nav.close') : t('nav.menu')}
               </span>
             </button>
@@ -612,12 +619,12 @@ export default function Navbar() {
               <div className="rounded-3xl bg-gradient-to-br from-cyan-500/15 via-slate-900/90 to-teal-500/10 border border-cyan-400/35 p-4 space-y-3.5 shadow-xl">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-400 to-teal-400 text-slate-950 font-black text-base flex items-center justify-center shrink-0 shadow-lg">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-400 to-teal-400 text-slate-950 font-black text-base flex items-center justify-center shrink-0 shadow-lg overflow-hidden">
                       {userInitials}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-sm font-black text-white truncate">
-                        {user?.fullName || t('nav.registeredUser')}
+                      <div className="text-sm font-black text-white truncate leading-normal">
+                        {exactAccountName || t('nav.registeredUser')}
                       </div>
                       <div className="text-[11px] text-slate-400 truncate" dir="ltr">
                         {user?.email || ''}

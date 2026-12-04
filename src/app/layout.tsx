@@ -24,7 +24,9 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 5,
+  maximumScale: 1,
+  userScalable: false,
+  viewportFit: 'cover',
   themeColor: '#05080f',
 };
 
@@ -38,11 +40,11 @@ export default function RootLayout({
       lang="ar"
       dir="rtl"
       suppressHydrationWarning
-      className={`dark ${ibmPlex.variable}`}
+      className={`dark ${ibmPlex.variable} w-full max-w-full overflow-x-hidden`}
     >
       <body
         suppressHydrationWarning
-        className={`${ibmPlex.className} bg-[#05080f] text-slate-100 min-h-dvh flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200 overflow-x-clip antialiased`}
+        className={`${ibmPlex.className} bg-[#05080f] text-slate-100 w-full max-w-full min-h-dvh flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200 overflow-x-hidden antialiased`}
       >
         <LanguageProvider>
           <DomStabilityGuard />
@@ -66,7 +68,7 @@ export default function RootLayout({
 
           <Navbar />
 
-          <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-10">
+          <main className="flex-1 min-w-0 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-10">
             {children}
           </main>
 

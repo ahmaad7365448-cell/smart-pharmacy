@@ -3,7 +3,8 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { createClient, type User as SupabaseUser } from '@supabase/supabase-js';
+import { createBrowserClient } from '@supabase/ssr';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 import {
   MessageSquare,
   Send,
@@ -171,48 +172,13 @@ function playChatSoundEffect(
   }
 }
 
-function extractTokensFromCookies(): { access_token: string; refresh_token: string } | null {
-  if (typeof document === 'undefined') return null;
-  try {
-    const cookies = document.cookie.split(';').map((c) => c.trim());
-    const authCookies = cookies
-      .filter((c) => /^sb-[^-]+-auth-token(\.\d+)?=/.test(c))
-      .sort();
-
-    if (authCookies.length === 0) return null;
-
-    const joined = authCookies
-      .map((c) => decodeURIComponent(c.slice(c.indexOf('=') + 1)))
-      .join('');
-
-    const raw = joined.startsWith('base64-') ? atob(joined.slice(7)) : joined;
-    const parsed = JSON.parse(raw);
-
-    if (parsed?.access_token && parsed?.refresh_token) {
-      return { access_token: parsed.access_token, refresh_token: parsed.refresh_token };
-    }
-    if (Array.isArray(parsed) && parsed[0] && parsed[1]) {
-      return { access_token: parsed[0], refresh_token: parsed[1] };
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
 function getAuthenticatedSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
   const key =
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY ||
     '';
-  return createClient(url, key, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true,
-    },
-  });
+  return createBrowserClient(url, key);
 }
 
 function isMissingRelationError(error: { message?: string; code?: string } | null): boolean {
@@ -658,6 +624,7 @@ function ChatWorkspace() {
 
   const [verifiedUser, setVerifiedUser] = useState<SupabaseUser | null>(null);
   const [authChecked, setAuthChecked] = useState<boolean>(false);
+  const hasRedirectedToLoginRef = useRef<boolean>(false);
 
   const [reqTable, setReqTable] = useState<RequestTable | null>(null);
   const [msgTable, setMsgTable] = useState<MessageTable | null>(null);
@@ -721,8 +688,14 @@ function ChatWorkspace() {
     const target = requestedIdFromUrl
       ? `/messages?requestId=${encodeURIComponent(requestedIdFromUrl)}`
       : '/messages';
-    return `/login?redirect=${encodeURIComponent(target)}`;
+    return `/login?redirectTo=${encodeURIComponent(target)}`;
   }, [requestedIdFromUrl]);
+
+  const redirectToLoginOnce = useCallback(() => {
+    if (hasRedirectedToLoginRef.current) return;
+    hasRedirectedToLoginRef.current = true;
+    router.replace(loginRedirectUrl);
+  }, [loginRedirectUrl, router]);
 
   useEffect(() => {
     selectedIdRef.current = selectedRequestId;
@@ -736,20 +709,22 @@ function ChatWorkspace() {
   }, [requestedIdFromUrl]);
 
   const ensureAuthenticatedUser = useCallback(async () => {
+    if (user?.id) return user as SupabaseUser;
+
     const {
       data: { session },
     } = await supabase.auth.getSession();
     if (session?.user) return session.user;
 
-    const tokens = extractTokensFromCookies();
-    if (tokens) {
-      const { data } = await supabase.auth.setSession(tokens);
-      if (data.session?.user) return data.session.user;
-    }
-    return (user as SupabaseUser | null) || null;
+    const {
+      data: { user: authUser },
+    } = await supabase.auth.getUser();
+    if (authUser) return authUser;
+
+    return null;
   }, [supabase, user]);
 
-  // حارس المصادقة الإجباري
+  // حارس المصادقة الآمن (دون التسرع في الطرد أثناء تحميل الجلسة على الجوال)
   useEffect(() => {
     let cancelled = false;
 
@@ -763,7 +738,7 @@ function ChatWorkspace() {
       } else if (!authLoading) {
         setVerifiedUser(null);
         setAuthChecked(true);
-        router.replace(loginRedirectUrl);
+        redirectToLoginOnce();
       }
     }
 
@@ -771,15 +746,15 @@ function ChatWorkspace() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (cancelled) return;
       if (session?.user) {
         setVerifiedUser(session.user);
         setAuthChecked(true);
-      } else {
+      } else if (event === 'SIGNED_OUT') {
         setVerifiedUser(null);
         setAuthChecked(true);
-        router.replace(loginRedirectUrl);
+        redirectToLoginOnce();
       }
     });
 
@@ -787,7 +762,7 @@ function ChatWorkspace() {
       cancelled = true;
       subscription.unsubscribe();
     };
-  }, [authLoading, ensureAuthenticatedUser, loginRedirectUrl, router, supabase]);
+  }, [authLoading, ensureAuthenticatedUser, redirectToLoginOnce, supabase]);
 
   const resolveTables = useCallback(async () => {
     let foundReq: RequestTable | null = reqTable;
@@ -1341,7 +1316,7 @@ function ChatWorkspace() {
     const authUser = await ensureAuthenticatedUser();
     if (!authUser?.id) {
       setFeedbackError(t('msg.errLoginForCall'));
-      router.replace(loginRedirectUrl);
+      redirectToLoginOnce();
       return;
     }
     if (!activeThread || callState !== 'idle') return;
@@ -1403,9 +1378,8 @@ function ChatWorkspace() {
     cleanupCallResources,
     createWebRTCPeerConnection,
     ensureAuthenticatedUser,
-    loginRedirectUrl,
+    redirectToLoginOnce,
     role,
-    router,
     selectedRequestId,
     supabase,
     t,
@@ -1415,7 +1389,7 @@ function ChatWorkspace() {
     const authUser = await ensureAuthenticatedUser();
     if (!authUser?.id) {
       setFeedbackError(t('msg.errLoginForAnswer'));
-      router.replace(loginRedirectUrl);
+      redirectToLoginOnce();
       return;
     }
     if (!pendingOfferRef.current) return;
@@ -1460,8 +1434,7 @@ function ChatWorkspace() {
     cleanupCallResources,
     createWebRTCPeerConnection,
     ensureAuthenticatedUser,
-    loginRedirectUrl,
-    router,
+    redirectToLoginOnce,
     soundEffectsEnabled,
     t,
   ]);
@@ -1746,7 +1719,7 @@ function ChatWorkspace() {
 
     if (!uid) {
       setFeedbackError(t('msg.errLoginForSend'));
-      router.replace(loginRedirectUrl);
+      redirectToLoginOnce();
       return;
     }
 
@@ -1818,7 +1791,7 @@ function ChatWorkspace() {
     const uid = authUser?.id;
     if (!uid) {
       setFeedbackError(t('msg.errLoginForLocation'));
-      router.replace(loginRedirectUrl);
+      redirectToLoginOnce();
       return;
     }
 
@@ -1930,7 +1903,7 @@ function ChatWorkspace() {
     if (!selectedRequestId || updatingStatus) return;
     const authUser = await ensureAuthenticatedUser();
     if (!authUser?.id) {
-      router.replace(loginRedirectUrl);
+      redirectToLoginOnce();
       return;
     }
 
@@ -1980,7 +1953,7 @@ function ChatWorkspace() {
     const authUser = await ensureAuthenticatedUser();
     if (!authUser?.id) {
       setFeedbackError(t('msg.errLoginForVoice'));
-      router.replace(loginRedirectUrl);
+      redirectToLoginOnce();
       return;
     }
 
@@ -2121,7 +2094,7 @@ function ChatWorkspace() {
     if (!uid) {
       setUploadingAudio(false);
       setFeedbackError(t('msg.errLoginForSendVoice'));
-      router.replace(loginRedirectUrl);
+      redirectToLoginOnce();
       return;
     }
 
@@ -2465,7 +2438,7 @@ function ChatWorkspace() {
       </div>
 
       {/* مساحة المحادثة الرئيسية */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 h-[calc(100vh-11.5rem)] min-h-[530px] max-h-[790px]">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 h-[calc(100dvh-11.5rem)] min-h-[530px] max-h-[790px]">
         {/* القائمة الجانبية */}
         <aside
           className={`${
@@ -2498,7 +2471,7 @@ function ChatWorkspace() {
                 placeholder={t('msg.searchPlaceholder')}
                 className={`w-full bg-[#070c16] border border-slate-800 focus:border-cyan-400 rounded-xl py-2 ${
                   isRtl ? 'pr-9 pl-3' : 'pl-9 pr-3'
-                } text-xs text-white outline-none transition`}
+                } text-base sm:text-xs text-white outline-none transition`}
               />
             </div>
           </div>
@@ -3153,7 +3126,7 @@ function ChatWorkspace() {
                         }
                       }}
                       placeholder={t('msg.inputPlaceholder')}
-                      className="flex-1 min-w-0 resize-none max-h-28 bg-slate-900 border border-slate-700/90 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3 px-4 text-xs sm:text-sm text-white outline-none transition disabled:opacity-40"
+                      className="flex-1 min-w-0 resize-none max-h-28 bg-slate-900 border border-slate-700/90 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3 px-4 text-base sm:text-sm text-white outline-none transition disabled:opacity-40"
                     />
 
                     <button
