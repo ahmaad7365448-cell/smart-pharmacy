@@ -273,8 +273,8 @@ export default function PharmaciesPage() {
           : `${cityName} Chamber of Pharmacists`.trim();
 
       return address
-        .replace(/\s*-\s*غرفة صيادلة\s+[^\n]+$/u, ` - ${chamberLabel}`)
-        .replace(/^غرفة صيادلة\s+[^\n]+$/u, chamberLabel);
+        .replace(/\s*-\s*غرفة صيادلة\s+[^\n]+$/, ` - ${chamberLabel}`)
+        .replace(/^غرفة صيادلة\s+[^\n]+$/, chamberLabel);
     },
     [lang, selectedCity, t]
   );
