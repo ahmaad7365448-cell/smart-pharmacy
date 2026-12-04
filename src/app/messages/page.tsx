@@ -736,7 +736,7 @@ function ChatWorkspace() {
     return null;
   }, [supabase, user]);
 
-  // حارس المصادقة الآمن (دون التسرع في الطرد أثناء تحميل الجلسة على الجوال)
+  // حارس المصادقة الآمن
   useEffect(() => {
     let cancelled = false;
 
@@ -929,7 +929,7 @@ function ChatWorkspace() {
               courier_id: role === 'courier' ? uid : null,
               medicine_name: t('msg.defaultDeliveryRequest'),
               city: 'Bursa',
-              status: 'accepted',
+              status: 'pending',
               created_at: new Date().toISOString(),
             },
             ...relevant,
@@ -1034,7 +1034,20 @@ function ChatWorkspace() {
     [selectedRequestId, threads]
   );
 
-  // تحديث حي لحالة الطلب في الوقت الفعلي
+  // التحقق الصارم: لا يُسمح بالدردشة أو الاتصال الصوتي إلا بعد قبول الطلب من مندوب
+  const isOrderAccepted = useMemo(() => {
+    if (!activeThread) return false;
+    const blockedStatuses = ['pending', 'cancelled', 'rejected'];
+    if (blockedStatuses.includes(activeThread.status)) return false;
+    return (
+      Boolean(activeThread.courier_id) ||
+      ['accepted', 'in_progress', 'picked_up', 'completed', 'delivered'].includes(
+        activeThread.status
+      )
+    );
+  }, [activeThread]);
+
+  // تحديث حي لحالة الطلب وبيانات المندوب عند القبول في الوقت الفعلي
   useEffect(() => {
     if (!selectedRequestId || !activeUser?.id) return;
     const targetReqTable = reqTable || 'requests';
@@ -1065,6 +1078,7 @@ function ChatWorkspace() {
                 : item
             )
           );
+          loadThreads(true);
         }
       )
       .subscribe();
@@ -1072,7 +1086,16 @@ function ChatWorkspace() {
     return () => {
       supabase.removeChannel(reqChannel);
     };
-  }, [activeUser?.id, reqTable, selectedRequestId, supabase, t]);
+  }, [activeUser?.id, loadThreads, reqTable, selectedRequestId, supabase, t]);
+
+  // فحص دوري تلقائي أثناء انتظار قبول المندوب لفتح الدردشة فور القبول
+  useEffect(() => {
+    if (!selectedRequestId || !activeUser?.id || isOrderAccepted) return;
+    const waitInterval = setInterval(() => {
+      loadThreads(true);
+    }, 4000);
+    return () => clearInterval(waitInterval);
+  }, [activeUser?.id, isOrderAccepted, loadThreads, selectedRequestId]);
 
   useEffect(() => {
     const peerId = activeThread?.peer_id;
@@ -1325,13 +1348,14 @@ function ChatWorkspace() {
   );
 
   const startVoiceCall = useCallback(async () => {
+    if (!activeThread || !isOrderAccepted || callState !== 'idle') return;
+
     const authUser = await ensureAuthenticatedUser();
     if (!authUser?.id) {
       setFeedbackError(t('msg.errLoginForCall'));
       redirectToLoginOnce();
       return;
     }
-    if (!activeThread || callState !== 'idle') return;
     setFeedbackError(null);
 
     try {
@@ -1390,6 +1414,7 @@ function ChatWorkspace() {
     cleanupCallResources,
     createWebRTCPeerConnection,
     ensureAuthenticatedUser,
+    isOrderAccepted,
     redirectToLoginOnce,
     role,
     selectedRequestId,
@@ -1637,7 +1662,7 @@ function ChatWorkspace() {
   }, [messages.length, selectedRequestId, peerIsTyping]);
 
   function broadcastTypingStatus(isTyping: boolean) {
-    if (!roomChannelRef.current || !activeUser?.id) return;
+    if (!roomChannelRef.current || !activeUser?.id || !isOrderAccepted) return;
     roomChannelRef.current.send({
       type: 'broadcast',
       event: 'typing',
@@ -1646,7 +1671,7 @@ function ChatWorkspace() {
   }
 
   function handleDraftChange(val: string) {
-    if (!activeUser?.id) return;
+    if (!activeUser?.id || !isOrderAccepted) return;
     setDraftText(val);
     broadcastTypingStatus(val.trim().length > 0);
 
@@ -1721,8 +1746,10 @@ function ChatWorkspace() {
     return null;
   }
 
-  // إرسال رسالة نصية — محمي بالكامل
+  // إرسال رسالة نصية — محمي بالكامل ولا يعمل قبل قبول المندوب
   async function handleSendMessage(customText?: string) {
+    if (!isOrderAccepted) return;
+
     const textToSend = (customText ?? draftText).trim();
     if (!textToSend || !selectedRequestId || sending) return;
 
@@ -1795,9 +1822,9 @@ function ChatWorkspace() {
     }
   }
 
-  // إرسال الموقع الجغرافي الحالي للمريض عبر GPS
+  // إرسال الموقع الجغرافي الحالي للمريض عبر GPS — يعمل فقط بعد قبول المندوب
   async function handleSendPatientLocation() {
-    if (!selectedRequestId || sendingLocation) return;
+    if (!isOrderAccepted || !selectedRequestId || sendingLocation) return;
 
     const authUser = await ensureAuthenticatedUser();
     const uid = authUser?.id;
@@ -1958,9 +1985,9 @@ function ChatWorkspace() {
     setMicLevels(Array(14).fill(20));
   }
 
-  // بدء تسجيل رسالة صوتية
+  // بدء تسجيل رسالة صوتية — يعمل فقط بعد قبول المندوب
   async function startVoiceRecording() {
-    if (isRecording || uploadingAudio || !selectedRequestId) return;
+    if (!isOrderAccepted || isRecording || uploadingAudio || !selectedRequestId) return;
 
     const authUser = await ensureAuthenticatedUser();
     if (!authUser?.id) {
@@ -2096,7 +2123,7 @@ function ChatWorkspace() {
     const blob = new Blob(recordingChunksRef.current, { type: mimeType });
     recordingChunksRef.current = [];
 
-    if (blob.size < 200) {
+    if (blob.size < 200 || !isOrderAccepted) {
       setUploadingAudio(false);
       return;
     }
@@ -2215,6 +2242,29 @@ function ChatWorkspace() {
     ];
   }, [role, t]);
 
+  const lockedChatTexts = useMemo(() => {
+    const isTurkish = String(dateLocale).toLowerCase().startsWith('tr');
+    if (isTurkish) {
+      return {
+        title: 'Kurye Onayı Bekleniyor',
+        desc: 'Onaylı bir kurye talebinizi kabul ettiği anda mesajlaşma, konum paylaşımı ve sesli arama otomatik olarak açılacaktır.',
+        barNotice: 'Talep bir kurye tarafından kabul edildiğinde mesajlaşma ve arama açılacaktır.',
+      };
+    }
+    if (isRtl || String(dateLocale).toLowerCase().startsWith('ar')) {
+      return {
+        title: 'بانتظار قبول أحد المندوبين للطلب',
+        desc: 'ستُفتح المحادثة المباشرة، ومشاركة الموقع، والمكالمة الصوتية تلقائياً فور قبول طلبك من قِبل مندوب معتمد.',
+        barNotice: 'المحادثة والاتصال مغلقان مؤقتاً حتى يتم قبول طلبك من قِبل مندوب.',
+      };
+    }
+    return {
+      title: 'Waiting for Courier Acceptance',
+      desc: 'Messaging, GPS location sharing, and voice calls will unlock automatically as soon as a verified courier accepts your request.',
+      barNotice: 'Chat and voice calls are locked until a courier accepts your request.',
+    };
+  }, [dateLocale, isRtl]);
+
   function renderStatusPill(status: string) {
     if (['accepted', 'in_progress', 'picked_up'].includes(status)) {
       return (
@@ -2289,7 +2339,9 @@ function ChatWorkspace() {
 
   const currentUserId = activeUser.id.toLowerCase();
   const isPeerOnline = Boolean(
-    activeThread?.peer_id && onlineUserIds.has(activeThread.peer_id.toLowerCase())
+    isOrderAccepted &&
+      activeThread?.peer_id &&
+      onlineUserIds.has(activeThread.peer_id.toLowerCase())
   );
 
   const isPatientInActiveThread = Boolean(
@@ -2616,7 +2668,7 @@ function ChatWorkspace() {
             </div>
           ) : (
             <>
-              {/* ترويسة المحادثة + أزرار الاتصال الصوتي */}
+              {/* ترويسة المحادثة + أزرار الاتصال الصوتي (تُفعّل فقط بعد قبول المندوب) */}
               <div className="p-3.5 sm:px-5 border-b border-white/10 bg-[#070c16]/70 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-3 min-w-0">
                   <button
@@ -2628,7 +2680,7 @@ function ChatWorkspace() {
                   </button>
 
                   <div className="relative w-10 h-10 rounded-2xl bg-gradient-to-br from-cyan-400/25 to-teal-400/15 border border-cyan-400/40 text-cyan-200 flex items-center justify-center font-black text-base shrink-0">
-                    <User className="w-5 h-5" />
+                    {isOrderAccepted ? <User className="w-5 h-5" /> : <Clock className="w-5 h-5 text-amber-300" />}
                     <span
                       className={`absolute -bottom-0.5 ${
                         isRtl ? '-right-0.5' : '-left-0.5'
@@ -2648,7 +2700,11 @@ function ChatWorkspace() {
                       </span>
                     </div>
 
-                    {peerIsTyping ? (
+                    {!isOrderAccepted ? (
+                      <p className="text-[11px] text-amber-300 font-bold truncate">
+                        {lockedChatTexts.title}
+                      </p>
+                    ) : peerIsTyping ? (
                       <p className="text-[11px] text-cyan-300 font-black flex items-center gap-1">
                         <span>{t('msg.typingNow')}</span>
                         <span className="inline-flex gap-0.5">
@@ -2677,7 +2733,7 @@ function ChatWorkspace() {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  {callState === 'idle' && (
+                  {isOrderAccepted && callState === 'idle' && (
                     <button
                       type="button"
                       onClick={startVoiceCall}
@@ -2689,7 +2745,7 @@ function ChatWorkspace() {
                     </button>
                   )}
 
-                  {activeThread.peer_phone && (
+                  {isOrderAccepted && activeThread.peer_phone && (
                     <a
                       href={`tel:${activeThread.peer_phone}`}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 border border-emerald-400/35 text-emerald-300 text-xs font-extrabold transition"
@@ -2704,7 +2760,7 @@ function ChatWorkspace() {
               </div>
 
               {/* شريط المكالمة الصوتية النشطة / الواردة */}
-              {callState !== 'idle' && (
+              {isOrderAccepted && callState !== 'idle' && (
                 <div
                   className={`px-4 sm:px-5 py-3 ${
                     isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
@@ -2839,20 +2895,28 @@ function ChatWorkspace() {
 
                 {/* خط سير التوصيل التفاعلي */}
                 <div className="flex items-center gap-2 text-[10px] font-extrabold pt-0.5">
-                  <span className="inline-flex items-center gap-1 text-emerald-400">
-                    <CheckCircle2 className="w-3 h-3" />
-                    <span>{t('msg.stepAccepted')}</span>
-                  </span>
+                  {isOrderAccepted ? (
+                    <span className="inline-flex items-center gap-1 text-emerald-400">
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>{t('msg.stepAccepted')}</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-amber-300">
+                      <Clock className="w-3 h-3" />
+                      <span>{t('msg.statusPending')}</span>
+                    </span>
+                  )}
+
                   <div className="flex-1 h-1 rounded-full bg-slate-800 overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-700 ${
                         isDelivered
                           ? 'w-full bg-emerald-400'
-                          : isInDelivery
+                          : isOrderAccepted
                             ? `w-2/3 ${
                                 isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
                               } from-cyan-400 to-emerald-400 animate-pulse`
-                            : 'w-1/4 bg-amber-400'
+                            : 'w-1/5 bg-amber-400'
                       }`}
                     />
                   </div>
@@ -2860,7 +2924,7 @@ function ChatWorkspace() {
                     className={`inline-flex items-center gap-1 ${
                       isDelivered
                         ? 'text-emerald-400'
-                        : isInDelivery
+                        : isOrderAccepted
                           ? 'text-cyan-300'
                           : 'text-slate-500'
                     }`}
@@ -2889,15 +2953,29 @@ function ChatWorkspace() {
                   </div>
                 ) : messages.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center text-center max-w-sm mx-auto space-y-3 py-6 animate-msg-pop">
-                    <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-400/30 text-cyan-300 flex items-center justify-center">
-                      <Sparkles className="w-6 h-6 animate-pulse" />
-                    </div>
-                    <h3 className="text-sm font-black text-white">{t('msg.startChatTitle')}</h3>
-                    <p className="text-xs text-slate-400 leading-relaxed">
-                      {isPatientInActiveThread
-                        ? t('msg.startChatPatientHint')
-                        : t('msg.startChatCourierHint')}
-                    </p>
+                    {!isOrderAccepted ? (
+                      <>
+                        <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-400/35 text-amber-300 flex items-center justify-center">
+                          <Lock className="w-6 h-6" />
+                        </div>
+                        <h3 className="text-sm font-black text-white">{lockedChatTexts.title}</h3>
+                        <p className="text-xs text-slate-400 leading-relaxed">
+                          {lockedChatTexts.desc}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-400/30 text-cyan-300 flex items-center justify-center">
+                          <Sparkles className="w-6 h-6 animate-pulse" />
+                        </div>
+                        <h3 className="text-sm font-black text-white">{t('msg.startChatTitle')}</h3>
+                        <p className="text-xs text-slate-400 leading-relaxed">
+                          {isPatientInActiveThread
+                            ? t('msg.startChatPatientHint')
+                            : t('msg.startChatCourierHint')}
+                        </p>
+                      </>
+                    )}
                   </div>
                 ) : (
                   messages.map((msg, idx) => {
@@ -2992,7 +3070,7 @@ function ChatWorkspace() {
                 )}
 
                 {/* فقاعة "يكتب الآن..." الحية داخل منطقة الدردشة */}
-                {peerIsTyping && (
+                {isOrderAccepted && peerIsTyping && (
                   <div className="flex justify-end animate-msg-pop">
                     <div
                       className={`px-4 py-3 rounded-2xl ${
@@ -3022,142 +3100,153 @@ function ChatWorkspace() {
                 </div>
               )}
 
-              {/* شريط الردود السريعة + صندوق الإدخال + أزرار الموقع والصوت */}
+              {/* شريط الإدخال — مغلق تماماً قبل قبول المندوب ويُفتح تلقائياً فور القبول */}
               <div className="p-3 sm:p-4 border-t border-white/10 bg-[#070c16]/90 space-y-2.5">
-                {!isRecording && (
-                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-                    {quickReplies.map((reply) => (
-                      <button
-                        key={reply}
-                        type="button"
-                        onClick={() => handleSendMessage(reply)}
-                        disabled={!activeUser?.id || sending}
-                        className="px-3 py-1.5 rounded-full bg-slate-800/90 hover:bg-cyan-500/20 active:scale-95 disabled:opacity-40 border border-white/10 hover:border-cyan-400/40 text-[11px] font-bold text-slate-200 hover:text-cyan-200 whitespace-nowrap transition cursor-pointer"
-                      >
-                        {reply}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {isRecording ? (
-                  <div className="flex items-center justify-between gap-3 bg-rose-500/10 border border-rose-500/35 rounded-2xl px-4 py-2.5 animate-msg-pop">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-3 h-3 rounded-full bg-rose-500 animate-ping shrink-0" />
-                      <span className="text-xs sm:text-sm font-black text-rose-300 tabular-nums shrink-0">
-                        {formatSeconds(recordingSeconds)}
-                      </span>
-
-                      {/* موجات الميكروفون الحية */}
-                      <div className="hidden sm:flex items-center gap-1 h-6">
-                        {micLevels.map((lvl, idx) => (
-                          <span
-                            key={idx}
-                            className="w-1 rounded-full bg-rose-400 transition-all duration-75"
-                            style={{ height: `${lvl}%` }}
-                          />
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={cancelVoiceRecording}
-                        className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 text-xs font-bold flex items-center gap-1 transition cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>{t('msg.cancelBtn')}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={stopAndSendVoiceRecording}
-                        className={`px-4 py-2 rounded-xl ${
-                          isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
-                        } from-cyan-400 to-teal-400 active:scale-95 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-lg shadow-cyan-500/20 transition cursor-pointer`}
-                      >
-                        <Square className="w-3.5 h-3.5 fill-current" />
-                        <span>{t('msg.sendVoiceBtn')}</span>
-                      </button>
-                    </div>
+                {!isOrderAccepted ? (
+                  <div className="flex items-center justify-center gap-2.5 rounded-2xl bg-amber-500/10 border border-amber-400/30 px-4 py-3.5 text-center">
+                    <Lock className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span className="text-xs font-extrabold text-amber-200">
+                      {lockedChatTexts.barNotice}
+                    </span>
                   </div>
                 ) : (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      handleSendMessage();
-                    }}
-                    className="flex items-end gap-2"
-                  >
-                    {/* زر إرسال الموقع الجغرافي — يظهر لحساب المريض المسجّل */}
-                    {isPatientInActiveThread && (
-                      <button
-                        type="button"
-                        onClick={handleSendPatientLocation}
-                        disabled={!activeUser?.id || sendingLocation}
-                        className="h-11 px-3 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 disabled:opacity-40"
-                        title={t('msg.sendMyLocationTitle')}
-                      >
-                        {sendingLocation ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <>
-                            <MapPin className="w-4 h-4" />
-                            <span className="hidden sm:inline">{t('msg.myLocationBtn')}</span>
-                          </>
-                        )}
-                      </button>
+                  <>
+                    {!isRecording && (
+                      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+                        {quickReplies.map((reply) => (
+                          <button
+                            key={reply}
+                            type="button"
+                            onClick={() => handleSendMessage(reply)}
+                            disabled={!activeUser?.id || sending}
+                            className="px-3 py-1.5 rounded-full bg-slate-800/90 hover:bg-cyan-500/20 active:scale-95 disabled:opacity-40 border border-white/10 hover:border-cyan-400/40 text-[11px] font-bold text-slate-200 hover:text-cyan-200 whitespace-nowrap transition cursor-pointer"
+                          >
+                            {reply}
+                          </button>
+                        ))}
+                      </div>
                     )}
 
-                    {/* زر تسجيل رسالة صوتية */}
-                    <button
-                      type="button"
-                      onClick={startVoiceRecording}
-                      disabled={!activeUser?.id || uploadingAudio}
-                      className="h-11 w-11 rounded-2xl bg-slate-800 hover:bg-cyan-500/20 active:scale-95 border border-slate-700 hover:border-cyan-400/50 text-cyan-300 flex items-center justify-center transition cursor-pointer shrink-0 disabled:opacity-40"
-                      title={t('msg.recordVoiceTitle')}
-                    >
-                      {uploadingAudio ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Mic className="w-4 h-4" />
-                      )}
-                    </button>
+                    {isRecording ? (
+                      <div className="flex items-center justify-between gap-3 bg-rose-500/10 border border-rose-500/35 rounded-2xl px-4 py-2.5 animate-msg-pop">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="w-3 h-3 rounded-full bg-rose-500 animate-ping shrink-0" />
+                          <span className="text-xs sm:text-sm font-black text-rose-300 tabular-nums shrink-0">
+                            {formatSeconds(recordingSeconds)}
+                          </span>
 
-                    <textarea
-                      ref={inputRef}
-                      rows={1}
-                      value={draftText}
-                      disabled={!activeUser?.id}
-                      onChange={(e) => handleDraftChange(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
+                          {/* موجات الميكروفون الحية */}
+                          <div className="hidden sm:flex items-center gap-1 h-6">
+                            {micLevels.map((lvl, idx) => (
+                              <span
+                                key={idx}
+                                className="w-1 rounded-full bg-rose-400 transition-all duration-75"
+                                style={{ height: `${lvl}%` }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={cancelVoiceRecording}
+                            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 text-xs font-bold flex items-center gap-1 transition cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>{t('msg.cancelBtn')}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={stopAndSendVoiceRecording}
+                            className={`px-4 py-2 rounded-xl ${
+                              isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                            } from-cyan-400 to-teal-400 active:scale-95 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-lg shadow-cyan-500/20 transition cursor-pointer`}
+                          >
+                            <Square className="w-3.5 h-3.5 fill-current" />
+                            <span>{t('msg.sendVoiceBtn')}</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <form
+                        onSubmit={(e) => {
                           e.preventDefault();
                           handleSendMessage();
-                        }
-                      }}
-                      placeholder={t('msg.inputPlaceholder')}
-                      className="flex-1 min-w-0 resize-none max-h-28 bg-slate-900 border border-slate-700/90 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3 px-4 text-base sm:text-sm text-white outline-none transition disabled:opacity-40"
-                    />
+                        }}
+                        className="flex items-end gap-2"
+                      >
+                        {/* زر إرسال الموقع الجغرافي — يظهر لحساب المريض المسجّل */}
+                        {isPatientInActiveThread && (
+                          <button
+                            type="button"
+                            onClick={handleSendPatientLocation}
+                            disabled={!activeUser?.id || sendingLocation}
+                            className="h-11 px-3 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 disabled:opacity-40"
+                            title={t('msg.sendMyLocationTitle')}
+                          >
+                            {sendingLocation ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <>
+                                <MapPin className="w-4 h-4" />
+                                <span className="hidden sm:inline">{t('msg.myLocationBtn')}</span>
+                              </>
+                            )}
+                          </button>
+                        )}
 
-                    <button
-                      type="submit"
-                      disabled={!activeUser?.id || !draftText.trim() || sending}
-                      className={`h-11 px-4 sm:px-5 rounded-2xl ${
-                        isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
-                      } from-cyan-400 to-teal-400 hover:opacity-95 active:scale-95 disabled:opacity-40 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 transition cursor-pointer shrink-0`}
-                    >
-                      {sending ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <>
-                          <Send className="w-4 h-4" />
-                          <span className="hidden sm:inline">{t('msg.sendBtn')}</span>
-                        </>
-                      )}
-                    </button>
-                  </form>
+                        {/* زر تسجيل رسالة صوتية */}
+                        <button
+                          type="button"
+                          onClick={startVoiceRecording}
+                          disabled={!activeUser?.id || uploadingAudio}
+                          className="h-11 w-11 rounded-2xl bg-slate-800 hover:bg-cyan-500/20 active:scale-95 border border-slate-700 hover:border-cyan-400/50 text-cyan-300 flex items-center justify-center transition cursor-pointer shrink-0 disabled:opacity-40"
+                          title={t('msg.recordVoiceTitle')}
+                        >
+                          {uploadingAudio ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Mic className="w-4 h-4" />
+                          )}
+                        </button>
+
+                        <textarea
+                          ref={inputRef}
+                          rows={1}
+                          value={draftText}
+                          disabled={!activeUser?.id}
+                          onChange={(e) => handleDraftChange(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                              e.preventDefault();
+                              handleSendMessage();
+                            }
+                          }}
+                          placeholder={t('msg.inputPlaceholder')}
+                          className="flex-1 min-w-0 resize-none max-h-28 bg-slate-900 border border-slate-700/90 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/15 rounded-2xl py-3 px-4 text-base sm:text-sm text-white outline-none transition disabled:opacity-40"
+                        />
+
+                        <button
+                          type="submit"
+                          disabled={!activeUser?.id || !draftText.trim() || sending}
+                          className={`h-11 px-4 sm:px-5 rounded-2xl ${
+                            isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                          } from-cyan-400 to-teal-400 hover:opacity-95 active:scale-95 disabled:opacity-40 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 transition cursor-pointer shrink-0`}
+                        >
+                          {sending ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <>
+                              <Send className="w-4 h-4" />
+                              <span className="hidden sm:inline">{t('msg.sendBtn')}</span>
+                            </>
+                          )}
+                        </button>
+                      </form>
+                    )}
+                  </>
                 )}
               </div>
             </>
