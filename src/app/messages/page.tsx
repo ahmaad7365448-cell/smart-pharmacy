@@ -708,9 +708,7 @@ function ChatWorkspace() {
     }
   }, [requestedIdFromUrl]);
 
-  const ensureAuthenticatedUser = useCallback(async () => {
-    if (user?.id) return user as SupabaseUser;
-
+  const ensureAuthenticatedUser = useCallback(async (): Promise<SupabaseUser | null> => {
     const {
       data: { session },
     } = await supabase.auth.getSession();
@@ -720,6 +718,20 @@ function ChatWorkspace() {
       data: { user: authUser },
     } = await supabase.auth.getUser();
     if (authUser) return authUser;
+
+    if (user?.id) {
+      return {
+        id: user.id,
+        email: user.email || '',
+        app_metadata: {},
+        user_metadata: {
+          full_name: user.fullName || '',
+          role: user.role || '',
+        },
+        aud: 'authenticated',
+        created_at: '',
+      } as SupabaseUser;
+    }
 
     return null;
   }, [supabase, user]);
