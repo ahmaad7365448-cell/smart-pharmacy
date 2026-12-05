@@ -2,16 +2,15 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   ArrowRight,
   Building2,
   CheckCircle2,
   Globe,
-  LayoutDashboard,
   Loader2,
   Pill,
-  ShieldAlert,
   ShieldCheck,
   Truck,
 } from 'lucide-react';
@@ -19,17 +18,6 @@ import { useUserRole } from '@/lib/useUserRole';
 import { useLanguage } from '@/context/LanguageContext';
 
 const blendedImageCache = new Map<string, string>();
-
-function hasSupabaseAuthCookie(): boolean {
-  if (typeof document === 'undefined') return false;
-  try {
-    return document.cookie
-      .split(';')
-      .some((c) => /^sb-[^-]+-auth-token(\.\d+)?=/.test(c.trim()));
-  } catch {
-    return false;
-  }
-}
 
 /**
  * يحوّل خلفية الصور الداكنة/الكحلية إلى أسود نقي (#000000) مع تدرج ناعم للأطراف
@@ -121,6 +109,7 @@ function Transparent3DAsset({
         const imageData = ctx.getImageData(0, 0, w, h);
         const data = imageData.data;
 
+        // فحص شريط الحواف المحيطة بالصورة لتحديد أعلى درجة للخلفية الكحلية/الداكنة
         const borderR: number[] = [];
         const borderG: number[] = [];
         const borderB: number[] = [];
@@ -144,6 +133,7 @@ function Transparent3DAsset({
           return arr[Math.min(arr.length - 1, Math.floor(arr.length * p))];
         };
 
+        // ضبط نقطة السواد بحيث تتحول كامل الخلفية والضوضاء المحيطة إلى أسود نقي (0,0,0)
         const blackR = Math.min(110, getPercentile(borderR, 0.92) + 14);
         const blackG = Math.min(120, getPercentile(borderG, 0.92) + 16);
         const blackB = Math.min(130, getPercentile(borderB, 0.92) + 18);
@@ -164,6 +154,7 @@ function Transparent3DAsset({
             const nx = (x - halfW) / halfW;
             const radialDist = Math.sqrt(nx * nx + ny2);
 
+            // تلاشي تدريجي ناعم عند الأطراف الخارجية فقط لإبراز حجم المجسم بالكامل
             let vignette = 1;
             if (radialDist > 0.72) {
               const t = Math.min(1, (radialDist - 0.72) / 0.27);
@@ -233,18 +224,58 @@ function Transparent3DAsset({
 }
 
 export default function WelcomePage() {
+  const router = useRouter();
   const { user, role, loading } = useUserRole();
-  const { dir, isRTL, t, lang } = useLanguage();
-  const [cookieLoggedIn, setCookieLoggedIn] = useState<boolean>(false);
+  const { dir, isRTL, t } = useLanguage();
+  const [savedEntryRole, setSavedEntryRole] = useState<'patient' | 'courier' | null>(null);
 
   useEffect(() => {
-    setCookieLoggedIn(hasSupabaseAuthCookie());
-  }, [user, loading]);
+    try {
+      const stored = window.localStorage.getItem('sp_entry_role');
+      if (stored === 'patient' || stored === 'courier') {
+        setSavedEntryRole(stored);
+      }
+    } catch {
+      // تجاهل
+    }
+  }, []);
 
   const normalizedRole = String(role || '').toLowerCase();
-  const isAuthenticated = Boolean(user) || cookieLoggedIn;
+  const isAuthenticated = Boolean(user);
   const isAdmin = normalizedRole === 'admin' || normalizedRole === 'super_admin';
-  const isCourier = normalizedRole === 'courier';
+  const isCourier =
+    normalizedRole === 'courier' ||
+    (normalizedRole !== 'patient' && savedEntryRole === 'courier');
+
+  // توجيه أي مستخدم مسجّل دخول مباشرة مع انتقال إجباري احتياطي على Safari
+  useEffect(() => {
+    if (loading || !isAuthenticated) return;
+
+    const target = isAdmin ? '/admin' : '/hub';
+    router.replace(target);
+
+    const fallbackTimer = setTimeout(() => {
+      if (typeof window !== 'undefined' && window.location.pathname === '/') {
+        window.location.replace(target);
+      }
+    }, 300);
+
+    return () => clearTimeout(fallbackTimer);
+  }, [loading, isAuthenticated, isAdmin, router]);
+
+  if (loading || isAuthenticated) {
+    return (
+      <div
+        dir={dir}
+        className="min-h-[calc(100vh-6rem)] flex flex-col items-center justify-center gap-3 text-center px-4"
+      >
+        <Loader2 className="w-8 h-8 text-cyan-400 animate-spin" />
+        <p className="text-sm font-black text-white">
+          {isAuthenticated ? t('common.redirectingAccount') : t('common.checkingSession')}
+        </p>
+      </div>
+    );
+  }
 
   const patientHref = `/login?role=patient&redirectTo=${encodeURIComponent('/hub')}`;
   const deliveryHref = `/login?role=courier&redirectTo=${encodeURIComponent('/hub')}`;
@@ -259,61 +290,6 @@ export default function WelcomePage() {
 
   const ForwardArrow = isRTL ? ArrowLeft : ArrowRight;
   const textAlignClass = isRTL ? 'text-right' : 'text-left';
-
-  // بيانات البوابة المباشرة للمستخدم المسجل دخوله حسب صلاحيته الفعلية
-  const activePortal = isAdmin
-    ? {
-        href: '/admin',
-        secondaryHref: '/hub',
-        badge: lang === 'tr' ? 'Yönetici Oturumu Aktif' : lang === 'en' ? 'Admin Session Active' : 'جلسة الإدارة نشطة',
-        title: lang === 'tr' ? 'Yönetim Kontrol Merkezine Gir' : lang === 'en' ? 'Open Admin Command Center' : 'الدخول إلى لوحة قيادة الإدارة',
-        desc:
-          lang === 'tr'
-            ? 'Kuryeleri onaylayın, değerlendirmeleri izleyin ve ilaç taleplerini yönetin.'
-            : lang === 'en'
-            ? 'Approve couriers, monitor ratings, and manage medication delivery requests.'
-            : 'اعتماد المناديب، متابعة التقييمات، ومراقبة طلبات الأدوية والمحادثات مباشرة.',
-        cta: lang === 'tr' ? 'Yönetim Panelini Aç' : lang === 'en' ? 'Go to Admin Panel' : 'فتح لوحة الإدارة',
-        secondaryCta: lang === 'tr' ? 'Operasyon Merkezi' : lang === 'en' ? 'Operations Hub' : 'مركز العمليات',
-        accentBorder: 'border-amber-400/45 hover:border-amber-400/75',
-        accentIconBg: 'bg-amber-500/15 border-amber-400/40 text-amber-300',
-        accentText: 'text-amber-300',
-        Icon: ShieldAlert,
-      }
-    : isCourier
-    ? {
-        href: '/hub',
-        secondaryHref: '/requests',
-        badge: lang === 'tr' ? 'Kurye Oturumu Aktif' : lang === 'en' ? 'Courier Session Active' : 'جلسة المندوب نشطة',
-        title: lang === 'tr' ? 'Kurye Paneline Devam Et' : lang === 'en' ? 'Continue to Courier Portal' : 'الدخول إلى بوابة الديليفري',
-        desc:
-          lang === 'tr'
-            ? 'Yakındaki ilaç teslimat taleplerini görüntüleyin ve aktif görevlerinizi takip edin.'
-            : lang === 'en'
-            ? 'View nearby medication delivery requests and manage your active deliveries.'
-            : 'استقبل طلبات التوصيل الطبي القريبة من موقعك وتابع مهامك المعتمدة مباشرة.',
-        cta: lang === 'tr' ? 'Kurye Paneline Git' : lang === 'en' ? 'Open Courier Hub' : 'فتح بوابة الديليفري',
-        secondaryCta: lang === 'tr' ? 'Taleplerim' : lang === 'en' ? 'My Deliveries' : 'طلباتي',
-        accentBorder: 'border-cyan-400/45 hover:border-cyan-400/75',
-        accentIconBg: 'bg-cyan-500/15 border-cyan-400/40 text-cyan-300',
-        accentText: 'text-cyan-300',
-        Icon: Truck,
-      }
-    : {
-        href: '/hub',
-        secondaryHref: '/requests',
-        badge: t('home.currentAccount'),
-        title: lang === 'tr' ? 'İlaç ve Nöbetçi Eczane Paneline Git' : lang === 'en' ? 'Continue to Patient Portal' : 'الدخول إلى بوابة طلب الدواء',
-        desc: t('home.patientCardDesc'),
-        cta: lang === 'tr' ? 'Operasyon Merkezine Git' : lang === 'en' ? 'Go to Operations Hub' : 'المتابعة إلى مركز العمليات',
-        secondaryCta: lang === 'tr' ? 'Siparişlerim' : lang === 'en' ? 'My Requests' : 'متابعة طلباتي',
-        accentBorder: 'border-emerald-400/45 hover:border-emerald-400/75',
-        accentIconBg: 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300',
-        accentText: 'text-emerald-300',
-        Icon: LayoutDashboard,
-      };
-
-  const ActivePortalIcon = activePortal.Icon;
 
   return (
     <div
@@ -378,167 +354,7 @@ export default function WelcomePage() {
         </p>
       </section>
 
-      {/* 2. بوابة الدخول السريع للحساب المسجّل OR بوابتي اختيار الدور للزوار */}
-      <section className="relative z-10 max-w-5xl mx-auto w-full py-4 px-4 space-y-5">
-        {loading && !isAuthenticated ? (
-          <div className="rounded-[24px] bg-[#07111d]/90 border border-white/10 p-8 flex items-center justify-center gap-3">
-            <Loader2 className="w-5 h-5 text-cyan-400 animate-spin" />
-            <span className="text-xs sm:text-sm font-bold text-slate-300">
-              {t('common.checkingSession')}
-            </span>
-          </div>
-        ) : isAuthenticated ? (
-          /* بطاقة دخول مباشر واحدة تناسب صلاحية الحساب المسجل حالياً */
-          <div
-            className={`rounded-[24px] bg-gradient-to-br from-[#0c1829] via-[#08111e] to-[#050b14] border ${activePortal.accentBorder} p-6 sm:p-7 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 shadow-[0_18px_45px_rgba(0,0,0,0.6)] ${textAlignClass}`}
-          >
-            <div className="flex items-start gap-4">
-              <div
-                className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 ${activePortal.accentIconBg}`}
-              >
-                <ActivePortalIcon className="w-6 h-6" />
-              </div>
-              <div className="space-y-1.5">
-                <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/[0.06] text-[11px] font-black ${activePortal.accentText}`}
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{activePortal.badge}</span>
-                </span>
-                <h2 className="text-lg sm:text-xl font-black text-white">{activePortal.title}</h2>
-                <p className="text-xs text-slate-400 leading-relaxed max-w-xl">
-                  {activePortal.desc}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto justify-end shrink-0">
-              <Link
-                href={activePortal.secondaryHref}
-                className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 text-xs font-black transition"
-              >
-                <span>{activePortal.secondaryCta}</span>
-              </Link>
-              <Link
-                href={activePortal.href}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-black transition shadow-lg"
-              >
-                <span>{activePortal.cta}</span>
-                <ForwardArrow className="w-4 h-4" />
-              </Link>
-            </div>
-          </div>
-        ) : (
-          /* بطاقتا اختيار الدور للزوار غير المسجلين فقط */
-          <>
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-white/[0.08] pb-4">
-              <div>
-                <span className="text-[11px] font-black tracking-wider text-emerald-400">
-                  {t('home.portalsBadge')}
-                </span>
-                <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5">
-                  {t('home.choosePathTitle')}
-                </h2>
-              </div>
-              <p className="text-xs text-slate-400 font-medium">{t('home.choosePathSub')}</p>
-            </div>
-
-            <div className={`grid grid-cols-1 md:grid-cols-2 gap-5 ${textAlignClass}`}>
-              {/* البطاقة الأولى: دخول كطالب دواء */}
-              <Link
-                href={patientHref}
-                onClick={() => handleSelectRole('patient')}
-                className={`group relative overflow-hidden rounded-[24px] ${
-                  isRTL ? 'bg-gradient-to-bl' : 'bg-gradient-to-br'
-                } from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-emerald-400/60 border border-emerald-400/25 p-5 sm:p-6 flex items-center justify-between gap-3 sm:gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300`}
-              >
-                <div className="flex-1 min-w-0 space-y-3 z-10">
-                  <div className="flex items-center gap-2">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 flex items-center justify-center">
-                      <Pill className="w-5 h-5" />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <h3 className="text-lg sm:text-xl font-black text-white group-hover:text-emerald-300 transition-colors">
-                      {t('home.patientCardTitle')}
-                    </h3>
-                    <p className="text-xs text-slate-400 leading-relaxed">
-                      {t('home.patientCardDesc')}
-                    </p>
-                  </div>
-
-                  <div
-                    className={`pt-1 inline-flex items-center gap-1.5 text-xs font-black text-emerald-300 ${
-                      isRTL ? 'group-hover:-translate-x-1' : 'group-hover:translate-x-1'
-                    } transition-transform`}
-                  >
-                    <span>{t('home.patientCardCta')}</span>
-                    <ForwardArrow className="w-3.5 h-3.5" />
-                  </div>
-                </div>
-
-                <Transparent3DAsset
-                  baseName="welcome-patient-3d"
-                  fallbackSrc="/hero-3d.jpg"
-                  alt={t('home.patientCardTitle')}
-                  className="w-36 h-36 sm:w-44 sm:h-44 shrink-0"
-                  imgClassName="w-full h-full object-contain scale-110 group-hover:scale-[1.15] transition-transform duration-500"
-                  floatClassName="sp-float-alt"
-                  fallbackIcon={Pill}
-                />
-              </Link>
-
-              {/* البطاقة الثانية: دخول كديليفري */}
-              <Link
-                href={deliveryHref}
-                onClick={() => handleSelectRole('courier')}
-                className={`group relative overflow-hidden rounded-[24px] ${
-                  isRTL ? 'bg-gradient-to-bl' : 'bg-gradient-to-br'
-                } from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-cyan-400/60 border border-cyan-400/25 p-5 sm:p-6 flex items-center justify-between gap-3 sm:gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300`}
-              >
-                <div className="flex-1 min-w-0 space-y-3 z-10">
-                  <div className="flex items-center gap-2">
-                    <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 flex items-center justify-center">
-                      <Truck className="w-5 h-5" />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <h3 className="text-lg sm:text-xl font-black text-white group-hover:text-cyan-300 transition-colors">
-                      {t('home.courierCardTitle')}
-                    </h3>
-                    <p className="text-xs text-slate-400 leading-relaxed">
-                      {t('home.courierCardDesc')}
-                    </p>
-                  </div>
-
-                  <div
-                    className={`pt-1 inline-flex items-center gap-1.5 text-xs font-black text-cyan-300 ${
-                      isRTL ? 'group-hover:-translate-x-1' : 'group-hover:translate-x-1'
-                    } transition-transform`}
-                  >
-                    <span>{t('home.courierCardCta')}</span>
-                    <ForwardArrow className="w-3.5 h-3.5" />
-                  </div>
-                </div>
-
-                <Transparent3DAsset
-                  baseName="welcome-delivery-3d"
-                  fallbackSrc="/card-delivery-3d.jpg"
-                  alt={t('home.courierCardTitle')}
-                  className="w-36 h-36 sm:w-44 sm:h-44 shrink-0"
-                  imgClassName="w-full h-full object-contain scale-110 group-hover:scale-[1.15] transition-transform duration-500"
-                  floatClassName="sp-float-slow"
-                  fallbackIcon={Truck}
-                />
-              </Link>
-            </div>
-          </>
-        )}
-      </section>
-
-      {/* 3. نطاق الأعمال: كيف تعمل المنظومة؟ */}
+      {/* 2. نطاق الأعمال: كيف تعمل المنظومة؟ */}
       <section className="relative z-10 max-w-5xl mx-auto w-full py-6 px-4 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-white/[0.08] pb-4">
           <div>
@@ -630,6 +446,125 @@ export default function WelcomePage() {
               </p>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* 3. بوابتي الدخول */}
+      <section className="relative z-10 max-w-5xl mx-auto w-full py-6 px-4 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-white/[0.08] pb-4">
+          <div>
+            <span className="text-[11px] font-black tracking-wider text-emerald-400">
+              {t('home.portalsBadge')}
+            </span>
+            <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5">
+              {t('home.choosePathTitle')}
+            </h2>
+          </div>
+          <p className="text-xs text-slate-400 font-medium">{t('home.choosePathSub')}</p>
+        </div>
+
+        <div className={`grid grid-cols-1 md:grid-cols-2 gap-5 ${textAlignClass}`}>
+          {/* البطاقة الأولى: دخول كطالب دواء */}
+          <Link
+            href={patientHref}
+            onClick={() => handleSelectRole('patient')}
+            className={`group relative overflow-hidden rounded-[24px] ${
+              isRTL ? 'bg-gradient-to-bl' : 'bg-gradient-to-br'
+            } from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-emerald-400/60 border border-emerald-400/25 p-5 sm:p-6 flex items-center justify-between gap-3 sm:gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300`}
+          >
+            <div className="flex-1 min-w-0 space-y-3 z-10">
+              <div className="flex items-center gap-2">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 flex items-center justify-center">
+                  <Pill className="w-5 h-5" />
+                </div>
+                {isAuthenticated && !isCourier && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-300 bg-emerald-500/15 px-2.5 py-1 rounded-full">
+                    <CheckCircle2 className="w-3 h-3" />
+                    <span>{t('home.currentAccount')}</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <h3 className="text-lg sm:text-xl font-black text-white group-hover:text-emerald-300 transition-colors">
+                  {t('home.patientCardTitle')}
+                </h3>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  {t('home.patientCardDesc')}
+                </p>
+              </div>
+
+              <div
+                className={`pt-1 inline-flex items-center gap-1.5 text-xs font-black text-emerald-300 ${
+                  isRTL ? 'group-hover:-translate-x-1' : 'group-hover:translate-x-1'
+                } transition-transform`}
+              >
+                <span>{t('home.patientCardCta')}</span>
+                <ForwardArrow className="w-3.5 h-3.5" />
+              </div>
+            </div>
+
+            <Transparent3DAsset
+              baseName="welcome-patient-3d"
+              fallbackSrc="/hero-3d.jpg"
+              alt={t('home.patientCardTitle')}
+              className="w-36 h-36 sm:w-44 sm:h-44 shrink-0"
+              imgClassName="w-full h-full object-contain scale-110 group-hover:scale-[1.15] transition-transform duration-500"
+              floatClassName="sp-float-alt"
+              fallbackIcon={Pill}
+            />
+          </Link>
+
+          {/* البطاقة الثانية: دخول كديليفري */}
+          <Link
+            href={deliveryHref}
+            onClick={() => handleSelectRole('courier')}
+            className={`group relative overflow-hidden rounded-[24px] ${
+              isRTL ? 'bg-gradient-to-bl' : 'bg-gradient-to-br'
+            } from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-cyan-400/60 border border-cyan-400/25 p-5 sm:p-6 flex items-center justify-between gap-3 sm:gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300`}
+          >
+            <div className="flex-1 min-w-0 space-y-3 z-10">
+              <div className="flex items-center gap-2">
+                <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 flex items-center justify-center">
+                  <Truck className="w-5 h-5" />
+                </div>
+                {isAuthenticated && isCourier && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-black text-cyan-300 bg-cyan-500/15 px-2.5 py-1 rounded-full">
+                    <CheckCircle2 className="w-3 h-3" />
+                    <span>{t('home.currentAccount')}</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <h3 className="text-lg sm:text-xl font-black text-white group-hover:text-cyan-300 transition-colors">
+                  {t('home.courierCardTitle')}
+                </h3>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  {t('home.courierCardDesc')}
+                </p>
+              </div>
+
+              <div
+                className={`pt-1 inline-flex items-center gap-1.5 text-xs font-black text-cyan-300 ${
+                  isRTL ? 'group-hover:-translate-x-1' : 'group-hover:translate-x-1'
+                } transition-transform`}
+              >
+                <span>{t('home.courierCardCta')}</span>
+                <ForwardArrow className="w-3.5 h-3.5" />
+              </div>
+            </div>
+
+            <Transparent3DAsset
+              baseName="welcome-delivery-3d"
+              fallbackSrc="/card-delivery-3d.jpg"
+              alt={t('home.courierCardTitle')}
+              className="w-36 h-36 sm:w-44 sm:h-44 shrink-0"
+              imgClassName="w-full h-full object-contain scale-110 group-hover:scale-[1.15] transition-transform duration-500"
+              floatClassName="sp-float-slow"
+              fallbackIcon={Truck}
+            />
+          </Link>
         </div>
       </section>
 
