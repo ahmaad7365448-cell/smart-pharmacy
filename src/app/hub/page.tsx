@@ -819,13 +819,18 @@ export default function HomeWelcomePage() {
                 completed += 1;
 
                 if (!isCourier && !isAdmin) {
-                  const cid =
-                    (row.courier_id && String(row.courier_id)) ||
-                    (row.assigned_courier_id && String(row.assigned_courier_id)) ||
-                    (row.delivery_courier_id && String(row.delivery_courier_id)) ||
-                    (row.driver_id && String(row.driver_id)) ||
-                    (row.accepted_by && String(row.accepted_by)) ||
+                  const rawCid =
+                    row.courier_id ??
+                    row.assigned_courier_id ??
+                    row.delivery_courier_id ??
+                    row.driver_id ??
+                    row.accepted_by ??
                     null;
+
+                  const cid: string | null =
+                    rawCid !== null && rawCid !== undefined && String(rawCid).trim() !== ''
+                      ? String(rawCid).trim()
+                      : null;
 
                   const matchedCourier = cid ? courierMap.get(cid) : undefined;
                   const cName =
