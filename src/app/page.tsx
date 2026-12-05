@@ -27,8 +27,8 @@ function Transparent3DAsset({
   baseName,
   fallbackSrc,
   alt,
-  className = 'w-32 h-32',
-  imgClassName = 'w-full h-full object-contain',
+  className = 'w-36 h-36',
+  imgClassName = 'w-full h-full object-contain scale-110',
   floatClassName = 'sp-float-slow',
   fallbackIcon: FallbackIcon,
 }: {
@@ -154,10 +154,10 @@ function Transparent3DAsset({
             const nx = (x - halfW) / halfW;
             const radialDist = Math.sqrt(nx * nx + ny2);
 
-            // تلاشي تدريجي ناعم نحو الأسود النقي عند الأطراف الخارجية
+            // تلاشي تدريجي ناعم عند الأطراف الخارجية فقط لإبراز حجم المجسم بالكامل
             let vignette = 1;
-            if (radialDist > 0.62) {
-              const t = Math.min(1, (radialDist - 0.62) / 0.36);
+            if (radialDist > 0.72) {
+              const t = Math.min(1, (radialDist - 0.72) / 0.27);
               vignette = Math.pow(1 - t, 1.6);
             }
 
@@ -194,8 +194,8 @@ function Transparent3DAsset({
   if (failed && FallbackIcon) {
     return (
       <div className={`${className} flex items-center justify-center text-cyan-300`}>
-        <div className="w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-400/25 flex items-center justify-center">
-          <FallbackIcon className="w-7 h-7" />
+        <div className="w-16 h-16 rounded-2xl bg-cyan-500/10 border border-cyan-400/25 flex items-center justify-center">
+          <FallbackIcon className="w-8 h-8" />
         </div>
       </div>
     );
@@ -205,9 +205,9 @@ function Transparent3DAsset({
     <div
       style={{
         WebkitMaskImage:
-          'radial-gradient(circle at 50% 50%, #000 54%, rgba(0,0,0,0.6) 72%, transparent 94%)',
+          'radial-gradient(circle at 50% 50%, #000 66%, rgba(0,0,0,0.65) 82%, transparent 98%)',
         maskImage:
-          'radial-gradient(circle at 50% 50%, #000 54%, rgba(0,0,0,0.6) 72%, transparent 94%)',
+          'radial-gradient(circle at 50% 50%, #000 66%, rgba(0,0,0,0.65) 82%, transparent 98%)',
       }}
       className={`relative ${className} flex items-center justify-center select-none mix-blend-screen ${floatClassName}`}
     >
@@ -370,13 +370,13 @@ export default function WelcomePage() {
 
         <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 ${textAlignClass}`}>
           {/* بطاقة 01 */}
-          <div className="group rounded-[22px] bg-[#070f1b]/95 border border-white/[0.09] hover:border-cyan-400/40 p-5 flex items-center gap-4 transition-colors">
+          <div className="group rounded-[22px] bg-[#070f1b]/95 border border-white/[0.09] hover:border-cyan-400/40 p-4 sm:p-5 flex items-center gap-3.5 transition-colors">
             <Transparent3DAsset
               baseName="welcome-pharmacy-3d"
               fallbackSrc="/card-pharmacy-3d.jpg"
               alt={t('home.step1Title')}
-              className="w-24 h-24 shrink-0"
-              imgClassName="w-full h-full object-contain group-hover:scale-105 transition-transform"
+              className="w-28 h-28 sm:w-32 sm:h-32 shrink-0"
+              imgClassName="w-full h-full object-contain scale-110 group-hover:scale-[1.16] transition-transform duration-300"
               floatClassName="sp-float-slow"
               fallbackIcon={Building2}
             />
@@ -396,13 +396,13 @@ export default function WelcomePage() {
           </div>
 
           {/* بطاقة 02 */}
-          <div className="group rounded-[22px] bg-[#070f1b]/95 border border-white/[0.09] hover:border-cyan-400/40 p-5 flex items-center gap-4 transition-colors">
+          <div className="group rounded-[22px] bg-[#070f1b]/95 border border-white/[0.09] hover:border-cyan-400/40 p-4 sm:p-5 flex items-center gap-3.5 transition-colors">
             <Transparent3DAsset
               baseName="welcome-logistics-3d"
               fallbackSrc="/card-delivery-3d.jpg"
               alt={t('home.step2Title')}
-              className="w-24 h-24 shrink-0"
-              imgClassName="w-full h-full object-contain group-hover:scale-105 transition-transform"
+              className="w-28 h-28 sm:w-32 sm:h-32 shrink-0"
+              imgClassName="w-full h-full object-contain scale-110 group-hover:scale-[1.16] transition-transform duration-300"
               floatClassName="sp-float-alt"
               fallbackIcon={Truck}
             />
@@ -422,13 +422,13 @@ export default function WelcomePage() {
           </div>
 
           {/* بطاقة 03 */}
-          <div className="group rounded-[22px] bg-[#070f1b]/95 border border-white/[0.09] hover:border-cyan-400/40 p-5 flex items-center gap-4 transition-colors">
+          <div className="group rounded-[22px] bg-[#070f1b]/95 border border-white/[0.09] hover:border-cyan-400/40 p-4 sm:p-5 flex items-center gap-3.5 transition-colors">
             <Transparent3DAsset
               baseName="welcome-chat-3d"
               fallbackSrc="/card-chat-3d.jpg"
               alt={t('home.step3Title')}
-              className="w-24 h-24 shrink-0"
-              imgClassName="w-full h-full object-contain group-hover:scale-105 transition-transform"
+              className="w-28 h-28 sm:w-32 sm:h-32 shrink-0"
+              imgClassName="w-full h-full object-contain scale-110 group-hover:scale-[1.16] transition-transform duration-300"
               floatClassName="sp-float-slow"
               fallbackIcon={ShieldCheck}
             />
@@ -470,7 +470,7 @@ export default function WelcomePage() {
             onClick={() => handleSelectRole('patient')}
             className={`group relative overflow-hidden rounded-[24px] ${
               isRTL ? 'bg-gradient-to-bl' : 'bg-gradient-to-br'
-            } from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-emerald-400/60 border border-emerald-400/25 p-6 flex items-center justify-between gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300`}
+            } from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-emerald-400/60 border border-emerald-400/25 p-5 sm:p-6 flex items-center justify-between gap-3 sm:gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300`}
           >
             <div className="flex-1 min-w-0 space-y-3 z-10">
               <div className="flex items-center gap-2">
@@ -508,8 +508,8 @@ export default function WelcomePage() {
               baseName="welcome-patient-3d"
               fallbackSrc="/hero-3d.jpg"
               alt={t('home.patientCardTitle')}
-              className="w-32 h-32 sm:w-36 sm:h-36 shrink-0"
-              imgClassName="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
+              className="w-36 h-36 sm:w-44 sm:h-44 shrink-0"
+              imgClassName="w-full h-full object-contain scale-110 group-hover:scale-[1.15] transition-transform duration-500"
               floatClassName="sp-float-alt"
               fallbackIcon={Pill}
             />
@@ -521,7 +521,7 @@ export default function WelcomePage() {
             onClick={() => handleSelectRole('courier')}
             className={`group relative overflow-hidden rounded-[24px] ${
               isRTL ? 'bg-gradient-to-bl' : 'bg-gradient-to-br'
-            } from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-cyan-400/60 border border-cyan-400/25 p-6 flex items-center justify-between gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300`}
+            } from-[#0a1929] via-[#07111d] to-[#050b14] hover:border-cyan-400/60 border border-cyan-400/25 p-5 sm:p-6 flex items-center justify-between gap-3 sm:gap-4 shadow-[0_18px_45px_rgba(0,0,0,0.6)] transition-all duration-300`}
           >
             <div className="flex-1 min-w-0 space-y-3 z-10">
               <div className="flex items-center gap-2">
@@ -559,8 +559,8 @@ export default function WelcomePage() {
               baseName="welcome-delivery-3d"
               fallbackSrc="/card-delivery-3d.jpg"
               alt={t('home.courierCardTitle')}
-              className="w-32 h-32 sm:w-36 sm:h-36 shrink-0"
-              imgClassName="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
+              className="w-36 h-36 sm:w-44 sm:h-44 shrink-0"
+              imgClassName="w-full h-full object-contain scale-110 group-hover:scale-[1.15] transition-transform duration-500"
               floatClassName="sp-float-slow"
               fallbackIcon={Truck}
             />
