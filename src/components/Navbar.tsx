@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -27,15 +27,16 @@ import {
   HeartPulse,
   Hourglass,
   Globe,
+  Check,
 } from 'lucide-react';
 import { useUserRole } from '@/lib/useUserRole';
 import { getSupabaseBrowserClient } from '@/lib/supabaseBrowser';
 import { Language, useLanguage } from '@/context/LanguageContext';
 
-const LANG_OPTIONS: { code: Language; label: string }[] = [
-  { code: 'ar', label: 'عربي' },
-  { code: 'en', label: 'EN' },
-  { code: 'tr', label: 'TR' },
+const LANG_OPTIONS: { code: Language; label: string; short: string }[] = [
+  { code: 'ar', label: 'العربية', short: 'عربي' },
+  { code: 'en', label: 'English', short: 'EN' },
+  { code: 'tr', label: 'Türkçe', short: 'TR' },
 ];
 
 function BrandLogo({ sizeClass = 'w-9 h-9 sm:w-11 sm:h-11' }: { sizeClass?: string }) {
@@ -97,15 +98,99 @@ function BrandLogo({ sizeClass = 'w-9 h-9 sm:w-11 sm:h-11' }: { sizeClass?: stri
   );
 }
 
-function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
+function LanguageDropdown() {
+  const { lang, setLang, isRTL, t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handleOutsideClick(e: MouseEvent | TouchEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setOpen(false);
+      }
+    }
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [open]);
+
+  return (
+    <div ref={containerRef} className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-label={t('nav.language')}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        title={t('nav.language')}
+        className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
+          open
+            ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200 shadow-[0_0_18px_rgba(34,211,238,0.28)]'
+            : 'bg-white/[0.04] hover:bg-white/[0.09] border-white/15 hover:border-cyan-400/45 text-cyan-300'
+        }`}
+      >
+        <Globe className="w-4 h-4" />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={t('nav.language')}
+          className={`absolute top-full mt-2 ${
+            isRTL ? 'left-0' : 'right-0'
+          } z-[90] min-w-[148px] rounded-2xl bg-[#091224]/98 backdrop-blur-2xl border border-cyan-400/35 shadow-[0_20px_50px_rgba(0,0,0,0.88)] p-1.5 flex flex-col gap-1`}
+        >
+          {LANG_OPTIONS.map((opt) => {
+            const active = lang === opt.code;
+            return (
+              <button
+                key={opt.code}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => {
+                  setLang(opt.code);
+                  setOpen(false);
+                }}
+                className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+                  active
+                    ? 'bg-gradient-to-r from-cyan-400 to-teal-400 text-slate-950 shadow-sm'
+                    : 'text-slate-200 hover:text-white hover:bg-white/[0.08]'
+                }`}
+              >
+                <span>{opt.label}</span>
+                {active && <Check className="w-3.5 h-3.5 stroke-[2.75] shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DrawerLanguageSwitcher() {
   const { lang, setLang } = useLanguage();
 
   return (
     <div
       dir="ltr"
-      className={`inline-flex items-center rounded-xl bg-white/[0.04] border border-white/10 p-0.5 shrink-0 ${
-        compact ? 'gap-0.5' : 'gap-1'
-      }`}
+      className="inline-flex items-center gap-1 rounded-xl bg-white/[0.04] border border-white/10 p-0.5 shrink-0"
     >
       {LANG_OPTIONS.map((opt) => {
         const active = lang === opt.code;
@@ -114,15 +199,13 @@ function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
             key={opt.code}
             type="button"
             onClick={() => setLang(opt.code)}
-            className={`${
-              compact ? 'px-1.5 py-1 text-[10px]' : 'px-2 py-1 text-[11px]'
-            } rounded-lg font-black transition cursor-pointer ${
+            className={`px-2 py-1 text-[11px] rounded-lg font-black transition cursor-pointer ${
               active
                 ? 'bg-gradient-to-r from-cyan-400 to-teal-400 text-slate-950 shadow-sm'
                 : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
             }`}
           >
-            {opt.label}
+            {opt.short}
           </button>
         );
       })}
@@ -370,7 +453,7 @@ export default function Navbar() {
     <>
       <header
         dir={dir}
-        className="sticky top-0 z-50 w-full max-w-full overflow-x-clip bg-[#05080f]/85 backdrop-blur-2xl border-b border-white/[0.08] shadow-[0_10px_35px_rgba(0,0,0,0.55)]"
+        className="sticky top-0 z-50 w-full max-w-full bg-[#05080f]/85 backdrop-blur-2xl border-b border-white/[0.08] shadow-[0_10px_35px_rgba(0,0,0,0.55)]"
       >
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
           <Link href={homeHref} className="flex items-center gap-2 sm:gap-2.5 group shrink-0">
@@ -413,7 +496,7 @@ export default function Navbar() {
           </nav>
 
           <div className="hidden lg:flex items-center gap-2">
-            <LanguageSwitcher />
+            <LanguageDropdown />
 
             {!isAdmin && (
               <Link
@@ -485,18 +568,18 @@ export default function Navbar() {
             )}
           </div>
 
-          <div className="flex lg:hidden items-center gap-1 sm:gap-1.5 min-w-0 shrink">
-            <LanguageSwitcher compact />
+          <div className="flex lg:hidden items-center gap-1.5 min-w-0 shrink">
+            <LanguageDropdown />
 
             {isLoggedIn ? (
               <Link
                 href={isAdmin ? '/admin' : '/account'}
-                className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-slate-900/90 border border-cyan-400/35 text-xs font-extrabold text-cyan-200 min-w-0 overflow-hidden"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-cyan-400/35 text-xs font-extrabold text-cyan-200 min-w-0 overflow-hidden"
               >
                 <span className="w-5 h-5 rounded-md bg-gradient-to-br from-cyan-400 to-teal-400 text-slate-950 font-black text-[10px] flex items-center justify-center shrink-0 overflow-hidden">
                   {userInitials}
                 </span>
-                <span className="max-w-[54px] sm:max-w-[84px] truncate block leading-normal">
+                <span className="max-w-[68px] sm:max-w-[96px] truncate block leading-normal">
                   {isAdmin ? t('nav.adminTabShort') : exactAccountName || t('nav.myAccount')}
                 </span>
               </Link>
@@ -515,7 +598,7 @@ export default function Navbar() {
               aria-label={mobileMenuOpen ? t('nav.close') : t('nav.menu')}
               aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className={`relative h-9 px-2 sm:px-2.5 rounded-xl border flex items-center gap-1.5 shrink-0 transition-all duration-300 cursor-pointer ${
+              className={`relative w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 transition-all duration-300 cursor-pointer ${
                 mobileMenuOpen
                   ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200 shadow-[0_0_20px_rgba(34,211,238,0.25)]'
                   : 'bg-[#0b1324]/95 hover:bg-slate-800/90 border-white/15 hover:border-cyan-400/45 text-white'
@@ -538,9 +621,6 @@ export default function Navbar() {
                   }`}
                 />
               </div>
-              <span className="hidden xs:inline sm:inline text-[11px] font-black tracking-tight whitespace-nowrap">
-                {mobileMenuOpen ? t('nav.close') : t('nav.menu')}
-              </span>
             </button>
           </div>
         </div>
@@ -606,13 +686,12 @@ export default function Navbar() {
           </div>
 
           <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
-            {/* اختيار اللغة داخل القائمة الجانبية */}
             <div className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-white/[0.03] border border-white/10">
               <span className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-300">
                 <Globe className="w-4 h-4 text-cyan-400" />
                 <span>{t('nav.language')}</span>
               </span>
-              <LanguageSwitcher />
+              <DrawerLanguageSwitcher />
             </div>
 
             {isLoggedIn ? (

@@ -34,6 +34,7 @@ import {
   CalendarCheck2,
   Hourglass,
   Ban,
+  Receipt,
 } from 'lucide-react';
 import ChangePasswordModal from '@/components/ChangePasswordModal';
 import { useLanguage } from '@/context/LanguageContext';
@@ -196,6 +197,94 @@ const ALL_TURKEY_CITIES = Array.from(
   ])
 );
 
+const INVOICE_LABELS = {
+  ar: {
+    barTitle: 'شريط صلاحية اشتراك المندوب',
+    invoiceTitle: 'فاتورة الاشتراك وبيانات الباقة',
+    invoiceSub: 'تفاصيل الفترة التجريبية المجانية والمدفوعات المعتمدة',
+    invoiceNo: 'رقم الفاتورة',
+    planLabel: 'نوع الباقة',
+    planFreeTrial: 'باقة المندوب التأسيسية (7 أيام مجانية)',
+    planMonthlyPaid: 'باقة المندوب المعتمدة (30 يوماً)',
+    startDate: 'تاريخ بدء الاشتراك',
+    endDate: 'تاريخ انتهاء الصلاحية',
+    remainingLabel: 'المدة المتبقية',
+    amountPaid: 'المبلغ المدفوع',
+    freeAmount: '0.00 ₺ (مجاناً - 7 أيام هدية)',
+    paidAmount: '350.00 ₺',
+    paymentMethod: 'طريقة الدفع',
+    methodTrial: 'تفعيل تجريبي مجاني تلقائي',
+    methodShopier: 'بطاقة بنكية / Shopier',
+    copyInvoice: 'نسخ الفاتورة',
+    copiedInvoice: 'تم النسخ',
+    daysUnit: 'يوم',
+    daysRemainingText: (rem: number, total: number) => `متبقي ${rem} من أصل ${total} أيام`,
+    expiredText: 'انتهت المهلة المجانية (0 أيام متبقية)',
+  },
+  en: {
+    barTitle: 'Courier Subscription Validity Bar',
+    invoiceTitle: 'Subscription Invoice & Billing Summary',
+    invoiceSub: '7-day free trial details and verified payment breakdown',
+    invoiceNo: 'Invoice No.',
+    planLabel: 'Plan Type',
+    planFreeTrial: 'Starter Courier Plan (7 Days Free)',
+    planMonthlyPaid: 'Verified Courier Monthly Plan (30 Days)',
+    startDate: 'Start Date',
+    endDate: 'Expiration Date',
+    remainingLabel: 'Remaining Time',
+    amountPaid: 'Amount Paid',
+    freeAmount: '0.00 ₺ (Free 7-Day Trial)',
+    paidAmount: '350.00 ₺',
+    paymentMethod: 'Payment Method',
+    methodTrial: 'Automatic Free Trial Grant',
+    methodShopier: 'Online Card / Shopier',
+    copyInvoice: 'Copy Invoice',
+    copiedInvoice: 'Copied',
+    daysUnit: 'days',
+    daysRemainingText: (rem: number, total: number) => `${rem} of ${total} days remaining`,
+    expiredText: 'Free trial expired (0 days left)',
+  },
+  tr: {
+    barTitle: 'Kurye Abonelik Süre Çubuğu',
+    invoiceTitle: 'Abonelik Faturası ve Ödeme Detayları',
+    invoiceSub: '7 günlük ücretsiz deneme ve onaylı ödeme bilgileri',
+    invoiceNo: 'Fatura No',
+    planLabel: 'Paket Türü',
+    planFreeTrial: 'Başlangıç Kurye Paketi (7 Gün Ücretsiz)',
+    planMonthlyPaid: 'Onaylı Aylık Kurye Paketi (30 Gün)',
+    startDate: 'Başlangıç Tarihi',
+    endDate: 'Bitiş Tarihi',
+    remainingLabel: 'Kalan Süre',
+    amountPaid: 'Ödenen Tutar',
+    freeAmount: '0.00 ₺ (Ücretsiz 7 Gün Deneme)',
+    paidAmount: '350.00 ₺',
+    paymentMethod: 'Ödeme Yöntemi',
+    methodTrial: 'Otomatik Ücretsiz Deneme',
+    methodShopier: 'Online Kart / Shopier',
+    copyInvoice: 'Faturayı Kopyala',
+    copiedInvoice: 'Kopyalandı',
+    daysUnit: 'gün',
+    daysRemainingText: (rem: number, total: number) => `${total} günden ${rem} gün kaldı`,
+    expiredText: 'Ücretsiz deneme süresi doldu (0 gün)',
+  },
+} as const;
+
+function formatSafeDate(isoString: string | null, lang: string): string {
+  if (!isoString) return '—';
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) return '—';
+  const locale = lang === 'tr' ? 'tr-TR' : lang === 'en' ? 'en-US' : 'ar-EG';
+  try {
+    return parsed.toLocaleDateString(locale, {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    });
+  } catch {
+    return parsed.toISOString().slice(0, 10);
+  }
+}
+
 function getBrowserSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
   const key =
@@ -268,7 +357,8 @@ async function compressAvatarImage(file: Blob, maxDimension = 400): Promise<Blob
 
 export default function AccountPage() {
   const supabase = useMemo(() => getBrowserSupabase(), []);
-  const { t, dir, isRTL } = useLanguage();
+  const { t, dir, isRTL, lang } = useLanguage();
+  const inv = INVOICE_LABELS[lang === 'tr' ? 'tr' : lang === 'en' ? 'en' : 'ar'];
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -294,13 +384,15 @@ export default function AccountPage() {
     'pending'
   );
   const [rejectionReason, setRejectionReason] = useState<string>('');
+  const [trialStartedAt, setTrialStartedAt] = useState<string | null>(null);
   const [trialEndsAt, setTrialEndsAt] = useState<string | null>(null);
   const [subscriptionStatus, setSubscriptionStatus] = useState<string | null>(null);
+  const [paidAmountRecord, setPaidAmountRecord] = useState<string | null>(null);
 
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [districtDropdownOpen, setDistrictDropdownOpen] = useState(false);
-  const [copiedField, setCopiedField] = useState<'email' | 'phone' | 'ref' | null>(null);
+  const [copiedField, setCopiedField] = useState<'email' | 'phone' | 'ref' | 'invoice' | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
@@ -363,35 +455,29 @@ export default function AccountPage() {
   const grantInitialSevenDayTrial = useCallback(
     async (
       targetUserId: string,
-      existingProfile: Record<string, unknown> | null
+      existingProfile: Record<string, unknown> | null,
+      fallbackStartIso: string
     ): Promise<string> => {
-      const trialEndIso = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      const baseMs = Number.isNaN(new Date(fallbackStartIso).getTime())
+        ? Date.now()
+        : new Date(fallbackStartIso).getTime();
+      const trialEndIso = new Date(baseMs + 7 * 24 * 60 * 60 * 1000).toISOString();
 
-      try {
-        if (existingProfile) {
+      if (existingProfile && 'trial_ends_at' in existingProfile) {
+        try {
           const payload: Record<string, unknown> = {
             trial_ends_at: trialEndIso,
-            subscription_status: 'trial',
           };
-
+          if ('subscription_status' in existingProfile) {
+            payload.subscription_status = 'trial';
+          }
           if ('subscription_expires_at' in existingProfile) {
             payload.subscription_expires_at = trialEndIso;
           }
-
-          const { error } = await supabase
-            .from('profiles')
-            .update(payload)
-            .eq('id', targetUserId);
-
-          if (error) {
-            await supabase
-              .from('profiles')
-              .update({ trial_ends_at: trialEndIso })
-              .eq('id', targetUserId);
-          }
+          await supabase.from('profiles').update(payload).eq('id', targetUserId);
+        } catch {
+          // الاعتماد على الحساب المحلي دون إثارة أخطاء شبكة
         }
-      } catch {
-        // الحفاظ على التفعيل المحلي عند تعذر التحديث المباشر
       }
 
       return trialEndIso;
@@ -441,6 +527,12 @@ export default function AccountPage() {
 
       setRole(strictRole);
 
+      const accountCreatedIso =
+        (typeof profile?.created_at === 'string' && profile.created_at) ||
+        user.created_at ||
+        new Date().toISOString();
+      setTrialStartedAt(accountCreatedIso);
+
       if (profile) {
         setFullName(profile.full_name || user.user_metadata?.full_name || '');
         setPhone(profile.phone || '');
@@ -473,17 +565,24 @@ export default function AccountPage() {
         let resolvedExpiry: string | null =
           profile.trial_ends_at || profile.subscription_expires_at || null;
 
-        if (strictRole === 'courier' && normalizedApproval === 'approved') {
+        if (strictRole === 'courier') {
           if (!resolvedExpiry && rawSubStatus !== 'expired' && rawSubStatus !== 'active') {
             resolvedExpiry = await grantInitialSevenDayTrial(
               user.id,
-              profile as Record<string, unknown>
+              profile as Record<string, unknown>,
+              accountCreatedIso
             );
             setTrialEndsAt(resolvedExpiry);
             setSubscriptionStatus('trial');
           } else {
             setTrialEndsAt(resolvedExpiry);
-            setSubscriptionStatus(profile.subscription_status || null);
+            setSubscriptionStatus(profile.subscription_status || 'trial');
+          }
+
+          if (profile.amount_paid !== undefined && profile.amount_paid !== null) {
+            setPaidAmountRecord(`${profile.amount_paid} ₺`);
+          } else {
+            setPaidAmountRecord(null);
           }
         } else {
           setTrialEndsAt(null);
@@ -514,8 +613,16 @@ export default function AccountPage() {
       } else {
         setFullName(user.user_metadata?.full_name || '');
         setApprovalStatus(strictRole === 'courier' ? 'pending' : 'approved');
-        setTrialEndsAt(null);
-        setSubscriptionStatus(null);
+        if (strictRole === 'courier') {
+          const defaultTrialEnd = new Date(
+            new Date(accountCreatedIso).getTime() + 7 * 24 * 60 * 60 * 1000
+          ).toISOString();
+          setTrialEndsAt(defaultTrialEnd);
+          setSubscriptionStatus('trial');
+        } else {
+          setTrialEndsAt(null);
+          setSubscriptionStatus(null);
+        }
       }
     } finally {
       setLoading(false);
@@ -530,7 +637,7 @@ export default function AccountPage() {
     if (!userId || role !== 'courier') return;
     const localKey = `sp_courier_sub_exp_${userId}`;
     try {
-      if (approvalStatus === 'approved' && trialEndsAt) {
+      if (trialEndsAt) {
         window.localStorage.setItem(localKey, trialEndsAt);
       } else {
         window.localStorage.removeItem(localKey);
@@ -539,7 +646,7 @@ export default function AccountPage() {
     } catch {
       // تجاهل
     }
-  }, [userId, role, approvalStatus, trialEndsAt]);
+  }, [userId, role, trialEndsAt]);
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -733,46 +840,71 @@ export default function AccountPage() {
     progressPercent,
     isExpired,
     isActivePaid,
+    formattedStartDate,
     formattedExpiryDate,
+    barColorClass,
+    barTextColorClass,
+    barBorderClass,
   } = useMemo(() => {
     const paid = subscriptionStatus === 'active';
     const total = paid ? 30 : 7;
+    const startFmt = formatSafeDate(trialStartedAt, lang);
 
     if (!trialEndsAt) {
       return {
         remainingDays: 0,
         totalCycleDays: total,
-        progressPercent: 0,
+        progressPercent: 4,
         isExpired: true,
         isActivePaid: paid,
+        formattedStartDate: startFmt,
         formattedExpiryDate: null,
+        barColorClass: 'bg-rose-500 shadow-[0_0_14px_rgba(244,63,94,0.55)]',
+        barTextColorClass: 'text-rose-300',
+        barBorderClass: 'border-rose-500/45',
       };
     }
 
     const expiryDate = new Date(trialEndsAt);
     const diff = expiryDate.getTime() - Date.now();
-    const formatted = Number.isNaN(expiryDate.getTime())
-      ? null
-      : expiryDate.toLocaleDateString(t('acc.dateLocale'), {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-        });
+    const formatted = Number.isNaN(expiryDate.getTime()) ? null : formatSafeDate(trialEndsAt, lang);
 
     if (diff <= 0) {
       return {
         remainingDays: 0,
         totalCycleDays: total,
-        progressPercent: 0,
+        progressPercent: 4,
         isExpired: true,
         isActivePaid: false,
+        formattedStartDate: startFmt,
         formattedExpiryDate: formatted,
+        barColorClass: 'bg-rose-500 shadow-[0_0_14px_rgba(244,63,94,0.55)]',
+        barTextColorClass: 'text-rose-300',
+        barBorderClass: 'border-rose-500/45',
       };
     }
 
     const days = Math.max(1, Math.ceil(diff / (1000 * 60 * 60 * 24)));
     const effectiveTotal = Math.max(total, days);
-    const pct = Math.min(100, Math.max(8, Math.round((days / effectiveTotal) * 100)));
+    const ratio = days / effectiveTotal;
+    const pct = Math.min(100, Math.max(10, Math.round(ratio * 100)));
+
+    // تدرج الألوان حسب المدة المتبقية: أخضر -> أصفر -> أحمر
+    let colorClass = 'bg-gradient-to-l from-emerald-400 to-green-500 shadow-[0_0_14px_rgba(16,185,129,0.5)]';
+    let textClass = 'text-emerald-300';
+    let borderClass = 'border-emerald-500/40';
+
+    if (ratio <= 0.29) {
+      // يومان أو أقل من 7 أيام -> أحمر
+      colorClass = 'bg-gradient-to-l from-orange-500 to-rose-600 shadow-[0_0_14px_rgba(244,63,94,0.55)]';
+      textClass = 'text-rose-300';
+      borderClass = 'border-rose-500/45';
+    } else if (ratio <= 0.58) {
+      // 3 أو 4 أيام من 7 أيام -> أصفر / برتقالي
+      colorClass = 'bg-gradient-to-l from-yellow-400 to-amber-500 shadow-[0_0_14px_rgba(245,158,11,0.5)]';
+      textClass = 'text-amber-300';
+      borderClass = 'border-amber-500/45';
+    }
 
     return {
       remainingDays: days,
@@ -780,11 +912,15 @@ export default function AccountPage() {
       progressPercent: pct,
       isExpired: false,
       isActivePaid: paid,
+      formattedStartDate: startFmt,
       formattedExpiryDate: formatted,
+      barColorClass: colorClass,
+      barTextColorClass: textClass,
+      barBorderClass: borderClass,
     };
-  }, [trialEndsAt, subscriptionStatus, t]);
+  }, [trialEndsAt, trialStartedAt, subscriptionStatus, lang]);
 
-  function copyText(text: string, field: 'email' | 'phone' | 'ref') {
+  function copyText(text: string, field: 'email' | 'phone' | 'ref' | 'invoice') {
     if (!text) return;
     navigator.clipboard.writeText(text);
     setCopiedField(field);
@@ -865,6 +1001,11 @@ export default function AccountPage() {
 
   const shortAccountRef = useMemo(
     () => (userId ? `USR-${userId.slice(0, 8).toUpperCase()}` : ''),
+    [userId]
+  );
+
+  const invoiceNumber = useMemo(
+    () => (userId ? `INV-${userId.slice(0, 6).toUpperCase()}-26` : 'INV-000000'),
     [userId]
   );
 
@@ -1037,6 +1178,32 @@ export default function AccountPage() {
       )}
 
       <div className="relative max-w-3xl mx-auto space-y-6">
+        {/* الشريط المستقيم العلوي للمندوب: يتدرج من الأخضر إلى الأصفر ثم الأحمر */}
+        {role === 'courier' && (
+          <div
+            className={`relative z-20 bg-[#0a101d]/95 backdrop-blur-xl border ${barBorderClass} rounded-2xl px-4 py-3.5 shadow-xl space-y-2`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="inline-flex items-center gap-2 font-black text-white">
+                <Clock className={`w-4 h-4 ${barTextColorClass}`} />
+                <span>{inv.barTitle}</span>
+              </span>
+              <span className={`font-black tabular-nums ${barTextColorClass}`}>
+                {isExpired
+                  ? inv.expiredText
+                  : inv.daysRemainingText(remainingDays, totalCycleDays)}
+              </span>
+            </div>
+
+            <div className="w-full h-3 rounded-full bg-slate-800/95 p-0.5 overflow-hidden">
+              <div
+                style={{ width: `${progressPercent}%` }}
+                className={`h-full rounded-full transition-all duration-700 ${barColorClass}`}
+              />
+            </div>
+          </div>
+        )}
+
         <div className="relative z-30 bg-[#0a101d]/85 backdrop-blur-2xl border border-white/[0.08] rounded-3xl p-6 sm:p-7 shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="flex items-center gap-4">
             <div ref={avatarMenuRef} className="relative shrink-0">
@@ -1227,33 +1394,33 @@ export default function AccountPage() {
           </div>
         </div>
 
-        {/* بطاقة حالة اعتماد المندوب قبل الموافقة الإدارية */}
+        {/* تنبيه حالة اعتماد المندوب عند المراجعة أو الرفض */}
         {role === 'courier' && approvalStatus !== 'approved' && (
           <div
-            className={`relative z-10 rounded-3xl border p-6 sm:p-7 shadow-2xl space-y-4 ${
+            className={`relative z-10 rounded-3xl border p-5 sm:p-6 shadow-2xl space-y-3 ${
               approvalStatus === 'rejected'
                 ? 'bg-gradient-to-b from-rose-500/15 to-[#080e1a] border-rose-400/45'
                 : 'bg-gradient-to-b from-amber-500/15 to-[#080e1a] border-amber-400/45'
             }`}
           >
-            <div className="flex items-start gap-4">
+            <div className="flex items-start gap-3.5">
               <div
-                className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 ${
+                className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${
                   approvalStatus === 'rejected'
                     ? 'bg-rose-500/20 border-rose-400/40 text-rose-300'
                     : 'bg-amber-500/20 border-amber-400/40 text-amber-300'
                 }`}
               >
                 {approvalStatus === 'rejected' ? (
-                  <Ban className="w-6 h-6" />
+                  <Ban className="w-5 h-5" />
                 ) : (
-                  <Hourglass className="w-6 h-6 animate-pulse" />
+                  <Hourglass className="w-5 h-5 animate-pulse" />
                 )}
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <h2
-                  className={`text-base sm:text-lg font-black ${
+                  className={`text-sm sm:text-base font-black ${
                     approvalStatus === 'rejected' ? 'text-rose-200' : 'text-amber-200'
                   }`}
                 >
@@ -1261,7 +1428,7 @@ export default function AccountPage() {
                     ? t('acc.gateRejectedTitle')
                     : t('acc.gatePendingTitle')}
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                <p className="text-xs text-slate-300 leading-relaxed">
                   {approvalStatus === 'rejected'
                     ? rejectionReason
                       ? t('acc.gateRejectedReason', { reason: rejectionReason })
@@ -1271,11 +1438,11 @@ export default function AccountPage() {
               </div>
             </div>
 
-            <div className="pt-2">
+            <div>
               <button
                 type="button"
                 onClick={loadAccountData}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 text-xs font-black transition cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 text-xs font-black transition cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>{t('acc.refreshApprovalBtn')}</span>
@@ -1284,77 +1451,143 @@ export default function AccountPage() {
           </div>
         )}
 
-        {/* بطاقة الاشتراك الشهري للمندوب المعتمد فقط */}
-        {role === 'courier' && approvalStatus === 'approved' && (
+        {/* بطاقة الفاتورة الرقمية وبيانات الاشتراك للمندوب */}
+        {role === 'courier' && (
           <div
             id="subscription"
             className="relative z-10 overflow-hidden bg-gradient-to-b from-[#0d1626] to-[#080e1a] backdrop-blur-xl border border-cyan-500/35 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5 scroll-mt-24"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
               <div className="flex items-center gap-3">
                 <div className="w-11 h-11 rounded-2xl bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center text-cyan-300">
-                  <CreditCard className="w-5 h-5" />
+                  <Receipt className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-base sm:text-lg font-black text-white">{t('acc.subTitle')}</h2>
-                  <p className="text-[11px] text-slate-400">{t('acc.subSubtitle')}</p>
+                  <h2 className="text-base sm:text-lg font-black text-white">{inv.invoiceTitle}</h2>
+                  <p className="text-[11px] text-slate-400">{inv.invoiceSub}</p>
                 </div>
               </div>
 
-              <span
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold border ${
-                  isExpired
-                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
-                    : isActivePaid
-                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                      : 'bg-cyan-500/15 border-cyan-400/40 text-cyan-300'
-                }`}
-              >
-                {isActivePaid ? (
-                  <Sparkles className="w-3.5 h-3.5" />
-                ) : (
-                  <Clock className="w-3.5 h-3.5" />
-                )}
-                <span>
-                  {isExpired
-                    ? t('acc.subExpired')
-                    : isActivePaid
-                      ? t('acc.subActivePaid', { days: remainingDays })
-                      : remainingDays === 1
-                        ? t('acc.subTrialOneDay')
-                        : t('acc.subTrialDays', { days: remainingDays })}
+              <div className="flex items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold border ${
+                    isExpired
+                      ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                      : isActivePaid
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                        : 'bg-cyan-500/15 border-cyan-400/40 text-cyan-300'
+                  }`}
+                >
+                  {isActivePaid ? (
+                    <Sparkles className="w-3.5 h-3.5" />
+                  ) : (
+                    <Clock className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isExpired
+                      ? t('acc.subExpired')
+                      : isActivePaid
+                        ? t('acc.subActivePaid', { days: remainingDays })
+                        : remainingDays === 1
+                          ? t('acc.subTrialOneDay')
+                          : t('acc.subTrialDays', { days: remainingDays })}
+                  </span>
                 </span>
-              </span>
+              </div>
             </div>
 
+            {/* جدول بيانات الفاتورة */}
+            <div className="rounded-2xl bg-[#050912] border border-white/10 overflow-hidden divide-y divide-white/[0.07] text-xs sm:text-sm">
+              <div className="flex items-center justify-between px-4 py-3 bg-white/[0.02]">
+                <span className="text-slate-400 font-bold">{inv.invoiceNo}</span>
+                <div className="flex items-center gap-2">
+                  <span dir="ltr" className="font-mono font-black text-cyan-300">
+                    {invoiceNumber}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyText(
+                        `${inv.invoiceNo}: ${invoiceNumber} | ${inv.planLabel}: ${isActivePaid ? inv.planMonthlyPaid : inv.planFreeTrial} | ${inv.amountPaid}: ${isActivePaid ? paidAmountRecord || inv.paidAmount : inv.freeAmount} | ${inv.endDate}: ${formattedExpiryDate || ''}`,
+                        'invoice'
+                      )
+                    }
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200 transition cursor-pointer"
+                  >
+                    {copiedField === 'invoice' ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-400" />
+                        <span className="text-emerald-300">{inv.copiedInvoice}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3 text-cyan-400" />
+                        <span>{inv.copyInvoice}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between px-4 py-3">
+                <span className="text-slate-400 font-bold">{inv.planLabel}</span>
+                <span className="font-extrabold text-white">
+                  {isActivePaid ? inv.planMonthlyPaid : inv.planFreeTrial}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between px-4 py-3">
+                <span className="text-slate-400 font-bold">{inv.startDate}</span>
+                <span className="font-bold text-slate-200">{formattedStartDate}</span>
+              </div>
+
+              <div className="flex items-center justify-between px-4 py-3">
+                <span className="text-slate-400 font-bold">{inv.endDate}</span>
+                <span className="font-bold text-slate-200 flex items-center gap-1.5">
+                  <CalendarCheck2 className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>{formattedExpiryDate || '—'}</span>
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between px-4 py-3">
+                <span className="text-slate-400 font-bold">{inv.remainingLabel}</span>
+                <span className={`font-black tabular-nums ${barTextColorClass}`}>
+                  {remainingDays} {inv.daysUnit} / {totalCycleDays} {inv.daysUnit}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between px-4 py-3">
+                <span className="text-slate-400 font-bold">{inv.paymentMethod}</span>
+                <span className="font-bold text-slate-300">
+                  {isActivePaid ? inv.methodShopier : inv.methodTrial}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between px-4 py-3.5 bg-cyan-500/[0.06]">
+                <span className="text-slate-200 font-black">{inv.amountPaid}</span>
+                <span
+                  dir="ltr"
+                  className="font-mono font-black text-sm sm:text-base text-emerald-300"
+                >
+                  {isActivePaid ? paidAmountRecord || inv.paidAmount : inv.freeAmount}
+                </span>
+              </div>
+            </div>
+
+            {/* شريط التقدم داخل الفاتورة */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px] text-slate-400 font-semibold">
                 <span>{t('acc.subCurrentCycle', { days: totalCycleDays })}</span>
-                <span className="text-cyan-300 font-bold tabular-nums">
+                <span className={`font-bold tabular-nums ${barTextColorClass}`}>
                   {t('acc.subDaysRatio', { remaining: remainingDays, total: totalCycleDays })}
                 </span>
               </div>
-              <div className="w-full h-2 rounded-full bg-slate-800/90 overflow-hidden">
+              <div className="w-full h-2.5 rounded-full bg-slate-800/90 overflow-hidden">
                 <div
                   style={{ width: `${progressPercent}%` }}
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    isExpired
-                      ? 'bg-rose-500'
-                      : isActivePaid
-                        ? 'bg-gradient-to-l from-emerald-400 to-cyan-400'
-                        : 'bg-gradient-to-l from-cyan-400 to-teal-400'
-                  }`}
+                  className={`h-full rounded-full transition-all duration-500 ${barColorClass}`}
                 />
               </div>
-              {formattedExpiryDate && (
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-400 pt-1">
-                  <CalendarCheck2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  <span>
-                    {isExpired ? t('acc.subExpiredOn') : t('acc.subExpiresOn')}{' '}
-                    <strong className="text-slate-200">{formattedExpiryDate}</strong>
-                  </span>
-                </div>
-              )}
             </div>
 
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">

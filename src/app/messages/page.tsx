@@ -281,6 +281,12 @@ function sortMessagesChronologically(items: ChatMessageItem[]): ChatMessageItem[
   );
 }
 
+function buildMessagesSignature(items: ChatMessageItem[]): string {
+  return items
+    .map((m) => `${m.id}:${m.is_read ? 1 : 0}:${m.optimistic ? 1 : 0}`)
+    .join('|');
+}
+
 function formatSeconds(sec: number): string {
   const safe = Math.max(0, Math.floor(sec));
   const mins = Math.floor(safe / 60);
@@ -675,12 +681,14 @@ function ChatWorkspace() {
   const callTimerIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const autoAnsweredRef = useRef(false);
 
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const roomCacheRef = useRef<Record<string, string>>({});
   const roomChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const selectedIdRef = useRef<string>(requestedIdFromUrl);
+  const loadedThreadIdRef = useRef<string>('');
+  const lastMessagesSigRef = useRef<string>('');
 
   const activeUser = verifiedUser || (user as SupabaseUser | null);
 
@@ -707,6 +715,18 @@ function ChatWorkspace() {
       setMobileShowChat(true);
     }
   }, [requestedIdFromUrl]);
+
+  // قفل تمرير الصفحة الخلفية على الهاتف عند فتح المحادثة بملء الشاشة
+  useEffect(() => {
+    if (!mobileShowChat || typeof window === 'undefined') return;
+    if (window.innerWidth >= 768) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileShowChat]);
 
   const ensureAuthenticatedUser = useCallback(async (): Promise<SupabaseUser | null> => {
     const {
@@ -1006,7 +1026,23 @@ function ChatWorkspace() {
           };
         });
 
-        setThreads(enriched);
+        setThreads((prev) => {
+          if (
+            silent &&
+            prev.length === enriched.length &&
+            prev.every(
+              (p, idx) =>
+                p.id === enriched[idx].id &&
+                p.status === enriched[idx].status &&
+                p.courier_id === enriched[idx].courier_id &&
+                p.peer_name === enriched[idx].peer_name &&
+                p.unread_count === enriched[idx].unread_count
+            )
+          ) {
+            return prev;
+          }
+          return enriched;
+        });
 
         if (requestedIdFromUrl && enriched.some((item) => item.id === requestedIdFromUrl)) {
           setSelectedRequestId(requestedIdFromUrl);
@@ -1033,6 +1069,11 @@ function ChatWorkspace() {
     () => threads.find((item) => item.id === selectedRequestId) || null,
     [selectedRequestId, threads]
   );
+
+  const activeThreadRef = useRef<ChatThreadItem | null>(null);
+  useEffect(() => {
+    activeThreadRef.current = activeThread;
+  }, [activeThread]);
 
   // التحقق الصارم: لا يُسمح بالدردشة أو الاتصال الصوتي إلا بعد قبول الطلب من مندوب
   const isOrderAccepted = useMemo(() => {
@@ -1125,7 +1166,7 @@ function ChatWorkspace() {
   useEffect(() => {
     if (!selectedRequestId || !activeUser?.id) return;
     let cancelled = false;
-    ensureRoomIdForRequest(activeThread, selectedRequestId).then((resolvedRoom) => {
+    ensureRoomIdForRequest(activeThreadRef.current, selectedRequestId).then((resolvedRoom) => {
       if (!cancelled && resolvedRoom) {
         setActiveRoomId(resolvedRoom);
       }
@@ -1133,7 +1174,7 @@ function ChatWorkspace() {
     return () => {
       cancelled = true;
     };
-  }, [activeThread, activeUser?.id, ensureRoomIdForRequest, selectedRequestId]);
+  }, [activeUser?.id, ensureRoomIdForRequest, selectedRequestId]);
 
   const markIncomingAsRead = useCallback(
     async (reqId: string, roomId: string) => {
@@ -1179,16 +1220,22 @@ function ChatWorkspace() {
       const authUser = await ensureAuthenticatedUser();
       if (!authUser?.id) return;
 
-      if (!silent) setLoadingMessages(true);
+      const isFirstLoadForThread = loadedThreadIdRef.current !== reqId;
+      if (!silent && isFirstLoadForThread) {
+        setLoadingMessages(true);
+      }
 
       try {
         const { foundMsg } = await resolveTables();
         if (!foundMsg) {
-          setMessages([]);
+          if (isFirstLoadForThread) {
+            setMessages([]);
+            loadedThreadIdRef.current = reqId;
+          }
           return;
         }
 
-        const roomId = await ensureRoomIdForRequest(activeThread, reqId);
+        const roomId = await ensureRoomIdForRequest(activeThreadRef.current, reqId);
 
         let res = await supabase.from(foundMsg).select('*').eq('room_id', roomId);
 
@@ -1207,7 +1254,13 @@ function ChatWorkspace() {
             normalizeMessage(row, defaultLocLabel)
           );
           const sorted = sortMessagesChronologically(normalizedList);
-          setMessages(sorted);
+          const nextSig = buildMessagesSignature(sorted);
+
+          if (isFirstLoadForThread || nextSig !== lastMessagesSigRef.current) {
+            lastMessagesSigRef.current = nextSig;
+            setMessages(sorted);
+          }
+          loadedThreadIdRef.current = reqId;
 
           const myId = authUser.id.toLowerCase();
           const hasUnreadIncoming = sorted.some(
@@ -1218,18 +1271,10 @@ function ChatWorkspace() {
           }
         }
       } finally {
-        if (!silent) setLoadingMessages(false);
+        setLoadingMessages(false);
       }
     },
-    [
-      activeThread,
-      ensureAuthenticatedUser,
-      ensureRoomIdForRequest,
-      markIncomingAsRead,
-      resolveTables,
-      supabase,
-      t,
-    ]
+    [ensureAuthenticatedUser, ensureRoomIdForRequest, markIncomingAsRead, resolveTables, supabase, t]
   );
 
   // تنظيف موارد المكالمة الصوتية
@@ -1485,10 +1530,37 @@ function ChatWorkspace() {
     setIsMicMuted(nextMuted);
   };
 
+  // تثبيت المراجع لمنع إعادة اشتراك القناة أو ارتعاش التحميل المتكرر
+  const fetchMessagesRef = useRef(fetchMessagesForThread);
+  const markReadRef = useRef(markIncomingAsRead);
+  const answerCallRef = useRef(answerVoiceCall);
+  const cleanupCallRef = useRef(cleanupCallResources);
+  const soundEnabledRef = useRef(soundEffectsEnabled);
+
+  useEffect(() => {
+    fetchMessagesRef.current = fetchMessagesForThread;
+    markReadRef.current = markIncomingAsRead;
+    answerCallRef.current = answerVoiceCall;
+    cleanupCallRef.current = cleanupCallResources;
+    soundEnabledRef.current = soundEffectsEnabled;
+  }, [
+    answerVoiceCall,
+    cleanupCallResources,
+    fetchMessagesForThread,
+    markIncomingAsRead,
+    soundEffectsEnabled,
+  ]);
+
   useEffect(() => {
     if (!selectedRequestId || !activeUser?.id) return;
 
-    fetchMessagesForThread(selectedRequestId, false);
+    const isSwitchingRoom = loadedThreadIdRef.current !== selectedRequestId;
+    if (isSwitchingRoom) {
+      lastMessagesSigRef.current = '';
+      setMessages([]);
+    }
+
+    fetchMessagesRef.current(selectedRequestId, !isSwitchingRoom);
     setPeerIsTyping(false);
 
     const activeTable = msgTable || 'messages';
@@ -1530,13 +1602,15 @@ function ChatWorkspace() {
                       Boolean(m.location && incoming.location))
                   )
               );
-              return sortMessagesChronologically([...withoutOptimistic, incoming]);
+              const updated = sortMessagesChronologically([...withoutOptimistic, incoming]);
+              lastMessagesSigRef.current = buildMessagesSignature(updated);
+              return updated;
             });
 
             if (myId && incoming.sender_id.toLowerCase() !== myId) {
               setPeerIsTyping(false);
-              playChatSoundEffect('receive', soundEffectsEnabled);
-              markIncomingAsRead(selectedRequestId, targetRoom);
+              playChatSoundEffect('receive', soundEnabledRef.current);
+              markReadRef.current(selectedRequestId, targetRoom);
             }
           }
         }
@@ -1554,13 +1628,15 @@ function ChatWorkspace() {
             defaultLocLabel
           );
           if (updated.request_id === selectedRequestId || updated.request_id === targetRoom) {
-            setMessages((prev) =>
-              prev.map((m) =>
+            setMessages((prev) => {
+              const next = prev.map((m) =>
                 m.id === updated.id
                   ? { ...m, is_read: updated.is_read, read_at: updated.read_at }
                   : m
-              )
-            );
+              );
+              lastMessagesSigRef.current = buildMessagesSignature(next);
+              return next;
+            });
           }
         }
       )
@@ -1573,14 +1649,14 @@ function ChatWorkspace() {
         if (!payload?.senderId || String(payload.senderId).toLowerCase() === myId) return;
         pendingOfferRef.current = payload.offer;
         setIncomingCallerName(
-          payload.callerName || activeThread?.peer_name || t('msg.requestPeerFallback')
+          payload.callerName || activeThreadRef.current?.peer_name || t('msg.requestPeerFallback')
         );
 
         setCallState((prev) => {
           if (prev === 'idle') {
             if (autoAnswerFromUrl && !autoAnsweredRef.current) {
               autoAnsweredRef.current = true;
-              setTimeout(() => answerVoiceCall(), 150);
+              setTimeout(() => answerCallRef.current(), 150);
               return 'connected';
             }
             return 'ringing';
@@ -1616,7 +1692,7 @@ function ChatWorkspace() {
       })
       .on('broadcast', { event: 'webrtc-end' }, ({ payload }) => {
         if (!payload?.senderId || String(payload.senderId).toLowerCase() === myId) return;
-        cleanupCallResources();
+        cleanupCallRef.current();
       })
       .subscribe();
 
@@ -1624,15 +1700,15 @@ function ChatWorkspace() {
 
     const handleVisibilityFocus = () => {
       if (!document.hidden) {
-        markIncomingAsRead(selectedRequestId, targetRoom);
+        markReadRef.current(selectedRequestId, targetRoom);
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityFocus);
     window.addEventListener('focus', handleVisibilityFocus);
 
     const pollInterval = setInterval(() => {
-      fetchMessagesForThread(selectedRequestId, true);
-    }, 3500);
+      fetchMessagesRef.current(selectedRequestId, true);
+    }, 4500);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityFocus);
@@ -1641,24 +1717,18 @@ function ChatWorkspace() {
       roomChannelRef.current = null;
       clearInterval(pollInterval);
     };
-  }, [
-    activeRoomId,
-    activeThread?.peer_name,
-    activeUser?.id,
-    answerVoiceCall,
-    autoAnswerFromUrl,
-    cleanupCallResources,
-    fetchMessagesForThread,
-    markIncomingAsRead,
-    msgTable,
-    selectedRequestId,
-    soundEffectsEnabled,
-    supabase,
-    t,
-  ]);
+  }, [activeRoomId, activeUser?.id, autoAnswerFromUrl, msgTable, selectedRequestId, supabase, t]);
 
+  // تمرير حاوية الرسائل الداخلية فقط دون تحريك الصفحة أو القفز للأسفل
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    requestAnimationFrame(() => {
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: 'smooth',
+      });
+    });
   }, [messages.length, selectedRequestId, peerIsTyping]);
 
   function broadcastTypingStatus(isTyping: boolean) {
@@ -1809,7 +1879,11 @@ function ChatWorkspace() {
       );
 
       if (saved) {
-        setMessages((prev) => prev.map((m) => (m.id === tempId ? saved : m)));
+        setMessages((prev) => {
+          const updated = prev.map((m) => (m.id === tempId ? saved : m));
+          lastMessagesSigRef.current = buildMessagesSignature(updated);
+          return updated;
+        });
       } else {
         await fetchMessagesForThread(selectedRequestId, true);
       }
@@ -1818,7 +1892,7 @@ function ChatWorkspace() {
       setFeedbackError(err?.message || t('msg.errSendFailed'));
     } finally {
       setSending(false);
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
     }
   }
 
@@ -1920,7 +1994,11 @@ function ChatWorkspace() {
       );
 
       if (saved) {
-        setMessages((prev) => prev.map((m) => (m.id === tempId ? saved : m)));
+        setMessages((prev) => {
+          const updated = prev.map((m) => (m.id === tempId ? saved : m));
+          lastMessagesSigRef.current = buildMessagesSignature(updated);
+          return updated;
+        });
       } else {
         await fetchMessagesForThread(selectedRequestId, true);
       }
@@ -2201,7 +2279,11 @@ function ChatWorkspace() {
       );
 
       if (saved) {
-        setMessages((prev) => prev.map((m) => (m.id === tempId ? saved : m)));
+        setMessages((prev) => {
+          const updated = prev.map((m) => (m.id === tempId ? saved : m));
+          lastMessagesSigRef.current = buildMessagesSignature(updated);
+          return updated;
+        });
       } else {
         await fetchMessagesForThread(selectedRequestId, true);
       }
@@ -2433,7 +2515,7 @@ function ChatWorkspace() {
       {lightboxImageUrl && (
         <div
           onClick={() => setLightboxImageUrl(null)}
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-msg-pop"
+          className="fixed inset-0 z-[80] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-msg-pop"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -2643,11 +2725,13 @@ function ChatWorkspace() {
           </div>
         </aside>
 
-        {/* نافذة المحادثة النشطة */}
+        {/* نافذة المحادثة النشطة — تفتح بملء الشاشة على الهاتف */}
         <main
           className={`${
-            mobileShowChat ? 'flex' : 'hidden md:flex'
-          } md:col-span-8 min-w-0 flex-col rounded-3xl bg-slate-900/75 backdrop-blur-2xl border border-white/10 shadow-2xl overflow-hidden`}
+            mobileShowChat
+              ? 'flex fixed inset-0 z-[60] h-[100dvh] w-full rounded-none bg-[#05080f] md:static md:inset-auto md:z-auto md:h-auto md:rounded-3xl md:bg-slate-900/75'
+              : 'hidden md:flex md:rounded-3xl md:bg-slate-900/75'
+          } md:col-span-8 min-w-0 flex-col backdrop-blur-2xl border-0 md:border md:border-white/10 shadow-2xl overflow-hidden`}
         >
           {loadingThreads && !activeThread ? (
             <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8">
@@ -2669,18 +2753,22 @@ function ChatWorkspace() {
           ) : (
             <>
               {/* ترويسة المحادثة + أزرار الاتصال الصوتي (تُفعّل فقط بعد قبول المندوب) */}
-              <div className="p-3.5 sm:px-5 border-b border-white/10 bg-[#070c16]/70 flex items-center justify-between gap-2">
+              <div className="p-3.5 sm:px-5 border-b border-white/10 bg-[#070c16]/90 flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
                   <button
                     type="button"
                     onClick={() => setMobileShowChat(false)}
-                    className="md:hidden p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer shrink-0"
+                    className="md:hidden p-2 rounded-xl bg-slate-800 text-slate-200 hover:text-white transition cursor-pointer shrink-0"
                   >
                     <MobileBackChevronIcon className="w-4 h-4" />
                   </button>
 
                   <div className="relative w-10 h-10 rounded-2xl bg-gradient-to-br from-cyan-400/25 to-teal-400/15 border border-cyan-400/40 text-cyan-200 flex items-center justify-center font-black text-base shrink-0">
-                    {isOrderAccepted ? <User className="w-5 h-5" /> : <Clock className="w-5 h-5 text-amber-300" />}
+                    {isOrderAccepted ? (
+                      <User className="w-5 h-5" />
+                    ) : (
+                      <Clock className="w-5 h-5 text-amber-300" />
+                    )}
                     <span
                       className={`absolute -bottom-0.5 ${
                         isRtl ? '-right-0.5' : '-left-0.5'
@@ -2764,7 +2852,7 @@ function ChatWorkspace() {
                 <div
                   className={`px-4 sm:px-5 py-3 ${
                     isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
-                  } from-cyan-950/90 via-slate-900 to-teal-950/90 border-b border-cyan-400/40 flex flex-wrap items-center justify-between gap-3 animate-msg-pop`}
+                  } from-cyan-950/90 via-slate-900 to-teal-950/90 border-b border-cyan-400/40 flex flex-wrap items-center justify-between gap-3 animate-msg-pop shrink-0`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
@@ -2844,7 +2932,7 @@ function ChatWorkspace() {
               )}
 
               {/* شريط تتبع مراحل الطلب الحي + الراشيتا */}
-              <div className="px-4 sm:px-5 py-2.5 bg-[#070c16]/55 border-b border-white/10 space-y-2 text-xs">
+              <div className="px-4 sm:px-5 py-2.5 bg-[#070c16]/75 border-b border-white/10 space-y-2 text-xs shrink-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
                     <span className="font-black text-white truncate">
@@ -2939,6 +3027,7 @@ function ChatWorkspace() {
 
               {/* منطقة الرسائل */}
               <div
+                ref={messagesContainerRef}
                 className="flex-1 overflow-y-auto chat-scroll p-4 sm:p-5 space-y-3.5"
                 style={{
                   backgroundImage:
@@ -2946,7 +3035,7 @@ function ChatWorkspace() {
                   backgroundSize: '20px 20px',
                 }}
               >
-                {loadingMessages ? (
+                {loadingMessages && messages.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center gap-2.5">
                     <Loader2 className="w-6 h-6 text-cyan-400 animate-spin" />
                     <span className="text-xs text-slate-400">{t('msg.loadingMessages')}</span>
@@ -3089,19 +3178,17 @@ function ChatWorkspace() {
                     </div>
                   </div>
                 )}
-
-                <div ref={messagesEndRef} />
               </div>
 
               {feedbackError && (
-                <div className="mx-4 mb-2 p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-bold flex items-center gap-2 animate-msg-pop">
+                <div className="mx-4 mb-2 p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-bold flex items-center gap-2 animate-msg-pop shrink-0">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{feedbackError}</span>
                 </div>
               )}
 
               {/* شريط الإدخال — مغلق تماماً قبل قبول المندوب ويُفتح تلقائياً فور القبول */}
-              <div className="p-3 sm:p-4 border-t border-white/10 bg-[#070c16]/90 space-y-2.5">
+              <div className="p-3 sm:p-4 border-t border-white/10 bg-[#070c16]/95 space-y-2.5 shrink-0">
                 {!isOrderAccepted ? (
                   <div className="flex items-center justify-center gap-2.5 rounded-2xl bg-amber-500/10 border border-amber-400/30 px-4 py-3.5 text-center">
                     <Lock className="w-4 h-4 text-amber-300 shrink-0" />
