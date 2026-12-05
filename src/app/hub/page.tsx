@@ -37,6 +37,8 @@ const RENEWAL_WARNING_DAYS = 3;
 const COURIER_SUBSCRIPTION_HREF = '/account#subscription';
 // الحد الأدنى للحصول على شارة "موصل موثوق جداً"
 const HIGH_TRUST_MIN_RATING = 4.7;
+// مفتاح تتبع الطلبات المُقيَّمة لإخفاء زر التقييم تلقائياً
+const RATED_ORDERS_KEY = 'sp_rated_orders';
 
 const globalForSupabase = globalThis as unknown as {
   __smartPharmacyHomeSupabase?: SupabaseClient;
@@ -56,6 +58,29 @@ function getSingletonSupabase(): SupabaseClient {
     globalForSupabase.__smartPharmacyHomeSupabase = client;
   }
   return client;
+}
+
+function getRatedOrderIds(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(RATED_ORDERS_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? new Set(arr.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function saveRatedOrderId(orderId: string) {
+  if (typeof window === 'undefined' || !orderId) return;
+  try {
+    const current = getRatedOrderIds();
+    current.add(String(orderId));
+    window.localStorage.setItem(RATED_ORDERS_KEY, JSON.stringify(Array.from(current)));
+    window.dispatchEvent(new Event('sp_order_rated'));
+  } catch {
+    // تجاهل
+  }
 }
 
 const CANDIDATE_TABLES = [
@@ -518,6 +543,7 @@ export default function HomeWelcomePage() {
   // حالات التقييم التلقائي وتصنيف الموصلين الموثوقين
   const [couriersLeaderboard, setCouriersLeaderboard] = useState<CourierLeaderboardItem[]>([]);
   const [completedOrders, setCompletedOrders] = useState<CompletedOrderItem[]>([]);
+  const [ratedIds, setRatedIds] = useState<string[]>([]);
   const [ratingModalOpen, setRatingModalOpen] = useState<boolean>(false);
   const [selectedOrderId, setSelectedOrderId] = useState<string>('');
   const [manualCourierId, setManualCourierId] = useState<string>('');
@@ -537,6 +563,23 @@ export default function HomeWelcomePage() {
 
   const isApprovedCourier = isCourier && approvalStatus === 'approved';
   const isPendingCourier = isCourier && !isAdmin && !isApprovedCourier;
+
+  // مزامنة الطلبات المُقيَّمة لإخفاء زر التقييم تلقائياً
+  useEffect(() => {
+    const syncRated = () => setRatedIds(Array.from(getRatedOrderIds()));
+    syncRated();
+    window.addEventListener('sp_order_rated', syncRated);
+    window.addEventListener('storage', syncRated);
+    return () => {
+      window.removeEventListener('sp_order_rated', syncRated);
+      window.removeEventListener('storage', syncRated);
+    };
+  }, []);
+
+  const unratedOrders = useMemo(() => {
+    const ratedSet = new Set(ratedIds);
+    return completedOrders.filter((ord) => !ord.existingRating && !ratedSet.has(ord.id));
+  }, [completedOrders, ratedIds]);
 
   // جلب قائمة الموصلين وتصنيفهم وتقييماتهم العلنية
   const loadCouriersLeaderboard = useCallback(async () => {
@@ -850,8 +893,13 @@ export default function HomeWelcomePage() {
                     row.courier_rating || row.delivery_rating || row.rating || 0
                   );
 
+                  const orderIdStr = String(row.id || Math.random());
+                  if (existingRating > 0) {
+                    saveRatedOrderId(orderIdStr);
+                  }
+
                   userCompletedList.push({
-                    id: String(row.id || Math.random()),
+                    id: orderIdStr,
                     tableName,
                     courierId: cid,
                     courierName: cName,
@@ -869,9 +917,12 @@ export default function HomeWelcomePage() {
             setCompletedCount(completed);
             setCompletedOrders(userCompletedList);
 
-            if (userCompletedList.length > 0) {
-              const unrated = userCompletedList.find((o) => !o.existingRating);
-              const defaultOrder = unrated || userCompletedList[0];
+            const currentRated = getRatedOrderIds();
+            const unratedList = userCompletedList.filter(
+              (o) => !o.existingRating && !currentRated.has(o.id)
+            );
+            if (unratedList.length > 0) {
+              const defaultOrder = unratedList[0];
               setSelectedOrderId(defaultOrder.id);
               if (!defaultOrder.courierId && courierList.length > 0) {
                 setManualCourierId(courierList[0].id);
@@ -902,9 +953,9 @@ export default function HomeWelcomePage() {
   }, [loading, user, loadCouriersLeaderboard, loadLiveStats]);
 
   const activeOrderForRating = useMemo(() => {
-    if (completedOrders.length === 0) return null;
-    return completedOrders.find((o) => o.id === selectedOrderId) || completedOrders[0];
-  }, [completedOrders, selectedOrderId]);
+    if (unratedOrders.length === 0) return null;
+    return unratedOrders.find((o) => o.id === selectedOrderId) || unratedOrders[0];
+  }, [unratedOrders, selectedOrderId]);
 
   const targetCourierForRating = useMemo(() => {
     const cid = activeOrderForRating?.courierId || manualCourierId;
@@ -953,6 +1004,7 @@ export default function HomeWelcomePage() {
       // 1. تسجيل التقييم في جدول courier_ratings (إن وجد)
       try {
         await supabase.from('courier_ratings').insert({
+          order_id: activeOrderForRating?.id || null,
           courier_id: targetCourierId,
           patient_id: user.id,
           request_id: activeOrderForRating?.id || null,
@@ -1037,6 +1089,10 @@ export default function HomeWelcomePage() {
             .update(orderPayload)
             .eq('id', activeOrderForRating.id);
         }
+
+        // إخفاء زر التقييم تلقائياً لهذا الطلب
+        saveRatedOrderId(activeOrderForRating.id);
+        setRatedIds((prev) => Array.from(new Set([...prev, activeOrderForRating.id])));
       }
 
       // 5. تحديث التخزين المحلي المتزامن لضمان ظهور التقييم فوراً في كل الصفحات
@@ -1218,8 +1274,8 @@ export default function HomeWelcomePage() {
             </div>
 
             <form onSubmit={handleSubmitCourierRating} className="p-6 space-y-5">
-              {/* اختيار الطلب المكتمل إذا كان لدى المريض أكثر من طلب */}
-              {completedOrders.length > 1 && (
+              {/* اختيار الطلب المكتمل غير المُقيَّم */}
+              {unratedOrders.length > 1 && (
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-300">
                     {rLabels.selectOrderLabel}
@@ -1229,7 +1285,7 @@ export default function HomeWelcomePage() {
                     onChange={(e) => setSelectedOrderId(e.target.value)}
                     className="w-full bg-[#060b15] border border-slate-800 focus:border-amber-400 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-white outline-none"
                   >
-                    {completedOrders.map((ord) => (
+                    {unratedOrders.map((ord) => (
                       <option key={ord.id} value={ord.id} className="bg-slate-900 text-white">
                         {ord.summary} — {ord.courierName}
                       </option>
@@ -1520,8 +1576,8 @@ export default function HomeWelcomePage() {
                 </span>
               )}
 
-              {/* زر قيّم تجربة التوصيل: يفتح نافذة التقييم التلقائي للموصل مباشرة */}
-              {isLoggedIn && !isCourier && completedCount > 0 && (
+              {/* زر قيّم تجربة التوصيل: يختفي تلقائياً من الواجهة بعد إتمام التقييم */}
+              {isLoggedIn && !isCourier && unratedOrders.length > 0 && (
                 <button
                   type="button"
                   onClick={() => {
