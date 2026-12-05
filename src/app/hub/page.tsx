@@ -14,14 +14,18 @@ import {
   CheckCircle2,
   HeartHandshake,
   Hourglass,
+  Loader2,
   MapPin,
   MessageSquare,
   Pill,
   Scale,
+  Send,
   ShieldCheck,
   Sparkles,
   Star,
+  Trophy,
   Truck,
+  X,
 } from 'lucide-react';
 import { useUserRole } from '@/lib/useUserRole';
 import { CourierVerifiedBadge } from '@/components/CourierRatingSystem';
@@ -31,6 +35,8 @@ import { useLanguage } from '@/context/LanguageContext';
 const RENEWAL_WARNING_DAYS = 3;
 // مسار بطاقة اشتراك Shopier في صفحة الحساب
 const COURIER_SUBSCRIPTION_HREF = '/account#subscription';
+// الحد الأدنى للحصول على شارة "موصل موثوق جداً"
+const HIGH_TRUST_MIN_RATING = 4.7;
 
 const globalForSupabase = globalThis as unknown as {
   __smartPharmacyHomeSupabase?: SupabaseClient;
@@ -63,9 +69,129 @@ const CANDIDATE_TABLES = [
 
 const processedImageCache = new Map<string, string>();
 
+const RATING_UI_LABELS = {
+  ar: {
+    modalTitle: 'تقييم تجربة التوصيل والمندوب',
+    modalSub: 'تقييمك يُضاف تلقائياً لملف الموصل ويُظهر مدى موثوقيته لبقية طالبي الدواء',
+    selectOrderLabel: 'الطلب المكتمل المراد تقييمه',
+    selectCourierLabel: 'اختر الموصل الذي قام بالتوصيل',
+    courierAssignedLabel: 'الموصل المسؤول عن توصيل طلبك',
+    starsPrompt: 'كم نجمة تمنح هذا الموصل؟',
+    starLabels: ['سيء جداً', 'مقبول', 'جيد', 'ممتاز', 'استثنائي وموثوق جداً'],
+    quickTags: [
+      'سرعة فائقة في التوصيل',
+      'التزام تام بالتسعيرة الرسمية',
+      'تعامل راقٍ ومحترم',
+      'دقة وأمانة في تسليم الدواء',
+    ],
+    commentPlaceholder: 'أضف ملاحظة قصيرة حول تجربتك مع الموصل (اختياري)...',
+    submitBtn: 'إرسال التقييم وتحديث ملف الموصل',
+    submittingBtn: 'جاري حفظ التقييم...',
+    successToast: (name: string, stars: number) =>
+      `تم إرسال تقييمك (${stars} نجوم) للموصل ${name} وتحديث ترتيبه العام بنجاح.`,
+    noCourierWarning: 'يرجى اختيار الموصل أولاً لإتمام التقييم.',
+    trustedBadge: 'موصل موثوق جداً',
+    verifiedCourierBadge: 'موصل معتمد',
+    newCourierBadge: 'موصل جديد',
+    rankBadge: (rank: number, total: number) => `المركز #${rank} من ${total} موصلين`,
+    reviewsCount: (count: number) => (count === 1 ? 'تقييم واحد' : `${count} تقييمات`),
+    noReviewsYet: 'بانتظار أول تقييم',
+    leaderboardBadge: 'مؤشر الثقة والشفافية',
+    leaderboardTitle: 'تصنيف الموصلين الموثوقين وتقييماتهم',
+    leaderboardSub:
+      'تقييمات حقيقية من طالبي الدواء تُحدَّث تلقائياً؛ الموصلون الأعلى تقييماً يحصلون على شارة «موصل موثوق جداً»',
+    yourRankTitle: 'تقييمك وترتيبك بين الموصلين',
+  },
+  en: {
+    modalTitle: 'Rate Your Delivery Experience',
+    modalSub: 'Your rating automatically updates the courier profile and public trust score',
+    selectOrderLabel: 'Completed Order to Rate',
+    selectCourierLabel: 'Select the Courier Who Delivered',
+    courierAssignedLabel: 'Courier Assigned to Your Order',
+    starsPrompt: 'How many stars do you give this courier?',
+    starLabels: ['Poor', 'Fair', 'Good', 'Great', 'Exceptional & Highly Trusted'],
+    quickTags: [
+      'Very fast delivery',
+      'Official pharmacy pricing',
+      'Polite & respectful',
+      'Safe & accurate handling',
+    ],
+    commentPlaceholder: 'Add a short note about your experience (optional)...',
+    submitBtn: 'Submit Rating & Update Courier',
+    submittingBtn: 'Saving rating...',
+    successToast: (name: string, stars: number) =>
+      `Your ${stars}-star rating for ${name} has been recorded and published.`,
+    noCourierWarning: 'Please select a courier to submit your rating.',
+    trustedBadge: 'Highly Trusted Courier',
+    verifiedCourierBadge: 'Verified Courier',
+    newCourierBadge: 'New Courier',
+    rankBadge: (rank: number, total: number) => `Rank #${rank} of ${total} couriers`,
+    reviewsCount: (count: number) => (count === 1 ? '1 review' : `${count} reviews`),
+    noReviewsYet: 'No reviews yet',
+    leaderboardBadge: 'Trust & Transparency Index',
+    leaderboardTitle: 'Trusted Couriers Leaderboard & Ratings',
+    leaderboardSub:
+      'Live patient ratings updated automatically; top-rated couriers earn the "Highly Trusted Courier" badge',
+    yourRankTitle: 'Your Rating & Rank Among Couriers',
+  },
+  tr: {
+    modalTitle: 'Teslimat Deneyimini Değerlendir',
+    modalSub: 'Puanınız otomatik olarak kurye profiline işlenir ve güven derecesini günceller',
+    selectOrderLabel: 'Değerlendirilecek Tamamlanan Sipariş',
+    selectCourierLabel: 'Teslimatı Yapan Kuryeyi Seçin',
+    courierAssignedLabel: 'Siparişinizi Teslim Eden Kurye',
+    starsPrompt: 'Bu kuryeye kaç yıldız veriyorsunuz?',
+    starLabels: ['Çok Kötü', 'Orta', 'İyi', 'Çok İyi', 'Mükemmel ve Çok Güvenilir'],
+    quickTags: [
+      'Çok hızlı teslimat',
+      'Resmi eczane fiyatına tam uyum',
+      'Saygılı ve nazik iletişim',
+      'Güvenli ve eksiksiz teslimat',
+    ],
+    commentPlaceholder: 'Kurye deneyiminiz hakkında kısa bir not ekleyin (isteğe bağlı)...',
+    submitBtn: 'Puanı Gönder ve Kuryeyi Güncelle',
+    submittingBtn: 'Kaydediliyor...',
+    successToast: (name: string, stars: number) =>
+      `${name} adlı kuryeye verdiğiniz ${stars} yıldızlı puan kaydedildi ve sıralaması güncellendi.`,
+    noCourierWarning: 'Puan göndermek için lütfen bir kurye seçin.',
+    trustedBadge: 'Çok Güvenilir Kurye',
+    verifiedCourierBadge: 'Onaylı Kurye',
+    newCourierBadge: 'Yeni Kurye',
+    rankBadge: (rank: number, total: number) => `${total} kurye arasında #${rank}. sıra`,
+    reviewsCount: (count: number) => `${count} değerlendirme`,
+    noReviewsYet: 'Henüz değerlendirme yok',
+    leaderboardBadge: 'Güven ve Şeffaflık Endeksi',
+    leaderboardTitle: 'Güvenilir Kuryeler Sıralaması ve Puanları',
+    leaderboardSub:
+      'Hastalardan gelen gerçek puanlar otomatik güncellenir; yüksek puanlı kuryeler «Çok Güvenilir Kurye» rozeti alır',
+    yourRankTitle: 'Kuryeler Arasındaki Puanınız ve Sıranız',
+  },
+} as const;
+
 type PointerOffset = {
   x: number;
   y: number;
+};
+
+type CourierLeaderboardItem = {
+  id: string;
+  fullName: string;
+  avatarUrl: string;
+  city: string;
+  rating: number;
+  ratingCount: number;
+  rank: number;
+  isHighlyTrusted: boolean;
+};
+
+type CompletedOrderItem = {
+  id: string;
+  tableName: string;
+  courierId: string | null;
+  courierName: string;
+  summary: string;
+  existingRating: number;
+  rawRow: Record<string, unknown>;
 };
 
 function useCardParallax() {
@@ -375,7 +501,8 @@ function Transparent3DAsset({
 export default function HomeWelcomePage() {
   const supabase = useMemo(() => getSingletonSupabase(), []);
   const { user, role, loading } = useUserRole();
-  const { dir, isRTL, t } = useLanguage();
+  const { dir, isRTL, t, lang } = useLanguage();
+  const rLabels = RATING_UI_LABELS[lang === 'tr' ? 'tr' : lang === 'en' ? 'en' : 'ar'];
 
   const normalizedRole = String(role || 'guest').toLowerCase();
   const isLoggedIn = !loading && Boolean(user) && normalizedRole !== 'guest';
@@ -388,6 +515,20 @@ export default function HomeWelcomePage() {
   const [subscriptionExpiresAt, setSubscriptionExpiresAt] = useState<string | null>(null);
   const [checkingSubscription, setCheckingSubscription] = useState<boolean>(true);
 
+  // حالات التقييم التلقائي وتصنيف الموصلين الموثوقين
+  const [couriersLeaderboard, setCouriersLeaderboard] = useState<CourierLeaderboardItem[]>([]);
+  const [completedOrders, setCompletedOrders] = useState<CompletedOrderItem[]>([]);
+  const [ratingModalOpen, setRatingModalOpen] = useState<boolean>(false);
+  const [selectedOrderId, setSelectedOrderId] = useState<string>('');
+  const [manualCourierId, setManualCourierId] = useState<string>('');
+  const [selectedStars, setSelectedStars] = useState<number>(5);
+  const [hoveredStar, setHoveredStar] = useState<number>(0);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [ratingComment, setRatingComment] = useState<string>('');
+  const [submittingRating, setSubmittingRating] = useState<boolean>(false);
+  const [ratingWarning, setRatingWarning] = useState<string | null>(null);
+  const [ratingToast, setRatingToast] = useState<string | null>(null);
+
   const heroParallax = useCardParallax();
   const deliveryParallax = useCardParallax();
   const chatParallax = useCardParallax();
@@ -396,6 +537,116 @@ export default function HomeWelcomePage() {
 
   const isApprovedCourier = isCourier && approvalStatus === 'approved';
   const isPendingCourier = isCourier && !isAdmin && !isApprovedCourier;
+
+  // جلب قائمة الموصلين وتصنيفهم وتقييماتهم العلنية
+  const loadCouriersLeaderboard = useCallback(async () => {
+    try {
+      const { data: profilesData, error: profilesErr } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('role', 'courier')
+        .limit(150);
+
+      if (profilesErr || !Array.isArray(profilesData)) return [];
+
+      // محاولة جلب سجل التقييمات التفصيلي لحساب المتوسط بدقة فورية
+      const ratingAggMap = new Map<string, { sum: number; count: number }>();
+      try {
+        const { data: ratingsRows, error: ratingsErr } = await supabase
+          .from('courier_ratings')
+          .select('courier_id, rating')
+          .limit(1000);
+
+        if (!ratingsErr && Array.isArray(ratingsRows)) {
+          for (const r of ratingsRows as Array<Record<string, unknown>>) {
+            const cid = String(r.courier_id || '');
+            const val = Number(r.rating || 0);
+            if (cid && val > 0) {
+              const prev = ratingAggMap.get(cid) || { sum: 0, count: 0 };
+              ratingAggMap.set(cid, { sum: prev.sum + val, count: prev.count + 1 });
+            }
+          }
+        }
+      } catch {
+        // الاعتماد على أعمدة التقييم في profiles عند عدم توفر الجدول
+      }
+
+      // دمج التقييمات المحلية الفورية إن وجدت
+      let localRatingsStore: Record<string, { sum: number; count: number }> = {};
+      try {
+        const rawLocal = window.localStorage.getItem('sp_courier_ratings_agg');
+        if (rawLocal) localRatingsStore = JSON.parse(rawLocal);
+      } catch {
+        // تجاهل
+      }
+
+      const parsedCouriers: Omit<CourierLeaderboardItem, 'rank'>[] = [];
+
+      for (const row of profilesData as Array<Record<string, unknown>>) {
+        const id = String(row.id || '');
+        if (!id) continue;
+
+        const rawApproval = String(
+          row.approval_status || row.verification_status || row.courier_status || 'approved'
+        )
+          .trim()
+          .toLowerCase();
+
+        if (rawApproval === 'rejected' || rawApproval === 'banned' || rawApproval === 'suspended') {
+          continue;
+        }
+
+        const profileAvg = Number(
+          row.rating ?? row.average_rating ?? row.avg_rating ?? row.courier_rating ?? 0
+        );
+        const profileCount = Number(
+          row.rating_count ?? row.ratings_count ?? row.total_ratings ?? row.reviews_count ?? 0
+        );
+
+        const dbAgg = ratingAggMap.get(id);
+        const localAgg = localRatingsStore[id];
+
+        let finalRating = profileAvg;
+        let finalCount = profileCount;
+
+        if (dbAgg && dbAgg.count >= finalCount) {
+          finalCount = dbAgg.count;
+          finalRating = Number((dbAgg.sum / dbAgg.count).toFixed(2));
+        }
+
+        if (localAgg && localAgg.count > finalCount) {
+          finalCount = localAgg.count;
+          finalRating = Number((localAgg.sum / localAgg.count).toFixed(2));
+        }
+
+        parsedCouriers.push({
+          id,
+          fullName: String(row.full_name || row.name || 'مندوب معتمد'),
+          avatarUrl: String(row.avatar_url || ''),
+          city: String(row.city || row.default_city || 'Bursa'),
+          rating: finalRating > 0 ? Number(finalRating.toFixed(1)) : 0,
+          ratingCount: finalCount,
+          isHighlyTrusted: finalRating >= HIGH_TRUST_MIN_RATING && finalCount >= 1,
+        });
+      }
+
+      // ترتيب الموصلين من الأعلى تقييماً إلى الأقل
+      parsedCouriers.sort((a, b) => {
+        if (b.rating !== a.rating) return b.rating - a.rating;
+        return b.ratingCount - a.ratingCount;
+      });
+
+      const rankedList: CourierLeaderboardItem[] = parsedCouriers.map((item, idx) => ({
+        ...item,
+        rank: idx + 1,
+      }));
+
+      setCouriersLeaderboard(rankedList);
+      return rankedList;
+    } catch {
+      return [];
+    }
+  }, [supabase]);
 
   // جلب حالة الاعتماد واشتراك المندوب من جدول profiles
   useEffect(() => {
@@ -531,51 +782,288 @@ export default function HomeWelcomePage() {
     return { showButton: false, isExpiringSoon: false, daysLeft };
   }, [isLoggedIn, isApprovedCourier, checkingSubscription, subscriptionExpiresAt]);
 
-  const loadLiveStats = useCallback(async () => {
-    if (!user || isPendingCourier) {
-      setAvailableCount(0);
-      setCompletedCount(0);
-      return;
-    }
-    try {
-      for (const tableName of CANDIDATE_TABLES) {
-        const { data, error } = await supabase
-          .from(tableName)
-          .select('id, status, user_id')
-          .limit(200);
-
-        if (!error && Array.isArray(data)) {
-          let available = 0;
-          let completed = 0;
-
-          data.forEach((row: Record<string, unknown>) => {
-            const s = String(row.status || '').toLowerCase();
-            const isDone =
-              s === 'completed' || s === 'delivered' || s === 'done' || s === 'تم التسليم';
-
-            if (!isCourier && !isAdmin && row.user_id && String(row.user_id) !== user.id) {
-              return;
-            }
-
-            if (isDone) completed += 1;
-            else available += 1;
-          });
-
-          setAvailableCount(available);
-          setCompletedCount(completed);
-          break;
-        }
+  const loadLiveStats = useCallback(
+    async (courierList: CourierLeaderboardItem[]) => {
+      if (!user || isPendingCourier) {
+        setAvailableCount(0);
+        setCompletedCount(0);
+        setCompletedOrders([]);
+        return;
       }
-    } catch {
-      // الحفاظ على القيم الافتراضية
-    }
-  }, [supabase, user, isCourier, isAdmin, isPendingCourier]);
+
+      const courierMap = new Map(courierList.map((c) => [c.id, c]));
+
+      try {
+        for (const tableName of CANDIDATE_TABLES) {
+          const { data, error } = await supabase.from(tableName).select('*').limit(200);
+
+          if (!error && Array.isArray(data)) {
+            let available = 0;
+            let completed = 0;
+            const userCompletedList: CompletedOrderItem[] = [];
+
+            data.forEach((row: Record<string, unknown>) => {
+              const s = String(row.status || '').toLowerCase();
+              const isDone =
+                s === 'completed' || s === 'delivered' || s === 'done' || s === 'تم التسليم';
+
+              const ownerId = String(
+                row.user_id || row.patient_id || row.customer_id || row.created_by || ''
+              );
+
+              if (!isCourier && !isAdmin && ownerId && ownerId !== user.id) {
+                return;
+              }
+
+              if (isDone) {
+                completed += 1;
+
+                if (!isCourier && !isAdmin) {
+                  const cid =
+                    (row.courier_id && String(row.courier_id)) ||
+                    (row.assigned_courier_id && String(row.assigned_courier_id)) ||
+                    (row.delivery_courier_id && String(row.delivery_courier_id)) ||
+                    (row.driver_id && String(row.driver_id)) ||
+                    (row.accepted_by && String(row.accepted_by)) ||
+                    null;
+
+                  const matchedCourier = cid ? courierMap.get(cid) : undefined;
+                  const cName =
+                    matchedCourier?.fullName ||
+                    String(row.courier_name || row.driver_name || 'مندوب التوصيل');
+
+                  const summaryText = String(
+                    row.medication_name ||
+                      row.medicine_name ||
+                      row.title ||
+                      row.notes ||
+                      row.description ||
+                      `طلب دواء #${String(row.id || '').slice(0, 6)}`
+                  );
+
+                  const existingRating = Number(
+                    row.courier_rating || row.delivery_rating || row.rating || 0
+                  );
+
+                  userCompletedList.push({
+                    id: String(row.id || Math.random()),
+                    tableName,
+                    courierId: cid,
+                    courierName: cName,
+                    summary: summaryText,
+                    existingRating,
+                    rawRow: row,
+                  });
+                }
+              } else {
+                available += 1;
+              }
+            });
+
+            setAvailableCount(available);
+            setCompletedCount(completed);
+            setCompletedOrders(userCompletedList);
+
+            if (userCompletedList.length > 0) {
+              const unrated = userCompletedList.find((o) => !o.existingRating);
+              const defaultOrder = unrated || userCompletedList[0];
+              setSelectedOrderId(defaultOrder.id);
+              if (!defaultOrder.courierId && courierList.length > 0) {
+                setManualCourierId(courierList[0].id);
+              }
+            }
+            break;
+          }
+        }
+      } catch {
+        // الحفاظ على القيم الافتراضية
+      }
+    },
+    [supabase, user, isCourier, isAdmin, isPendingCourier]
+  );
 
   useEffect(() => {
-    if (!loading && user) {
-      loadLiveStats();
+    if (loading) return;
+    let mounted = true;
+    (async () => {
+      const list = await loadCouriersLeaderboard();
+      if (mounted && user) {
+        await loadLiveStats(list);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [loading, user, loadCouriersLeaderboard, loadLiveStats]);
+
+  const activeOrderForRating = useMemo(() => {
+    if (completedOrders.length === 0) return null;
+    return completedOrders.find((o) => o.id === selectedOrderId) || completedOrders[0];
+  }, [completedOrders, selectedOrderId]);
+
+  const targetCourierForRating = useMemo(() => {
+    const cid = activeOrderForRating?.courierId || manualCourierId;
+    if (!cid) return null;
+    return (
+      couriersLeaderboard.find((c) => c.id === cid) || {
+        id: cid,
+        fullName: activeOrderForRating?.courierName || 'مندوب معتمد',
+        avatarUrl: '',
+        city: 'Bursa',
+        rating: 0,
+        ratingCount: 0,
+        rank: couriersLeaderboard.length + 1,
+        isHighlyTrusted: false,
+      }
+    );
+  }, [activeOrderForRating, manualCourierId, couriersLeaderboard]);
+
+  const currentCourierOwnStats = useMemo(() => {
+    if (!user || !isCourier) return null;
+    return couriersLeaderboard.find((c) => c.id === user.id) || null;
+  }, [user, isCourier, couriersLeaderboard]);
+
+  function toggleQuickTag(tag: string) {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
+    );
+  }
+
+  async function handleSubmitCourierRating(e: React.FormEvent) {
+    e.preventDefault();
+    if (!user || submittingRating) return;
+
+    const targetCourierId = activeOrderForRating?.courierId || manualCourierId;
+    if (!targetCourierId) {
+      setRatingWarning(rLabels.noCourierWarning);
+      return;
     }
-  }, [loading, user, loadLiveStats]);
+
+    setSubmittingRating(true);
+    setRatingWarning(null);
+
+    const combinedNotes = [...selectedTags, ratingComment.trim()].filter(Boolean).join(' • ');
+
+    try {
+      // 1. تسجيل التقييم في جدول courier_ratings (إن وجد)
+      try {
+        await supabase.from('courier_ratings').insert({
+          courier_id: targetCourierId,
+          patient_id: user.id,
+          request_id: activeOrderForRating?.id || null,
+          rating: selectedStars,
+          comment: combinedNotes || null,
+        });
+      } catch {
+        // المتابعة لتحديث ملف الموصل مباشرة
+      }
+
+      // 2. جلب بيانات الموصل الحالية وحساب متوسط التقييم الجديد بدقة
+      const { data: courierProfile } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', targetCourierId)
+        .maybeSingle();
+
+      const pRow = (courierProfile || {}) as Record<string, unknown>;
+      const oldAvg = Number(
+        pRow.rating ?? pRow.average_rating ?? pRow.avg_rating ?? pRow.courier_rating ?? 0
+      );
+      const oldCount = Number(
+        pRow.rating_count ?? pRow.ratings_count ?? pRow.total_ratings ?? pRow.reviews_count ?? 0
+      );
+
+      let newCount = oldCount + 1;
+      let newAvg = Number(((oldAvg * oldCount + selectedStars) / newCount).toFixed(2));
+
+      // التحقق من وجود سجلات في courier_ratings لحساب المتوسط الدقيق
+      try {
+        const { data: allCourierRatings, error: aggErr } = await supabase
+          .from('courier_ratings')
+          .select('rating')
+          .eq('courier_id', targetCourierId);
+
+        if (!aggErr && Array.isArray(allCourierRatings) && allCourierRatings.length > 0) {
+          newCount = allCourierRatings.length;
+          const totalSum = allCourierRatings.reduce(
+            (acc, item) => acc + Number((item as Record<string, unknown>).rating || 0),
+            0
+          );
+          newAvg = Number((totalSum / newCount).toFixed(2));
+        }
+      } catch {
+        // الاعتماد على الحساب التراكمي أعلاه
+      }
+
+      // 3. تحديث أعمدة التقييم المتوفرة في جدول profiles للموصل تلقائياً
+      if (courierProfile) {
+        const profilePayload: Record<string, unknown> = {};
+        if ('rating' in pRow) profilePayload.rating = newAvg;
+        if ('average_rating' in pRow) profilePayload.average_rating = newAvg;
+        if ('avg_rating' in pRow) profilePayload.avg_rating = newAvg;
+        if ('courier_rating' in pRow) profilePayload.courier_rating = newAvg;
+        if ('rating_count' in pRow) profilePayload.rating_count = newCount;
+        if ('ratings_count' in pRow) profilePayload.ratings_count = newCount;
+        if ('total_ratings' in pRow) profilePayload.total_ratings = newCount;
+        if ('reviews_count' in pRow) profilePayload.reviews_count = newCount;
+        if ('is_trusted' in pRow) profilePayload.is_trusted = newAvg >= HIGH_TRUST_MIN_RATING;
+        if ('is_highly_trusted' in pRow) {
+          profilePayload.is_highly_trusted = newAvg >= HIGH_TRUST_MIN_RATING;
+        }
+
+        if (Object.keys(profilePayload).length > 0) {
+          await supabase.from('profiles').update(profilePayload).eq('id', targetCourierId);
+        }
+      }
+
+      // 4. حفظ التقييم على سجل الطلب نفسه إن وجدت الأعمدة
+      if (activeOrderForRating) {
+        const orderRow = activeOrderForRating.rawRow;
+        const orderPayload: Record<string, unknown> = {};
+        if ('courier_rating' in orderRow) orderPayload.courier_rating = selectedStars;
+        if ('delivery_rating' in orderRow) orderPayload.delivery_rating = selectedStars;
+        if ('rating' in orderRow) orderPayload.rating = selectedStars;
+        if ('rating_comment' in orderRow) orderPayload.rating_comment = combinedNotes;
+        if ('rated_at' in orderRow) orderPayload.rated_at = new Date().toISOString();
+
+        if (Object.keys(orderPayload).length > 0) {
+          await supabase
+            .from(activeOrderForRating.tableName)
+            .update(orderPayload)
+            .eq('id', activeOrderForRating.id);
+        }
+      }
+
+      // 5. تحديث التخزين المحلي المتزامن لضمان ظهور التقييم فوراً في كل الصفحات
+      try {
+        const rawLocal = window.localStorage.getItem('sp_courier_ratings_agg');
+        const parsedLocal: Record<string, { sum: number; count: number }> = rawLocal
+          ? JSON.parse(rawLocal)
+          : {};
+        parsedLocal[targetCourierId] = {
+          sum: Number((newAvg * newCount).toFixed(2)),
+          count: newCount,
+        };
+        window.localStorage.setItem('sp_courier_ratings_agg', JSON.stringify(parsedLocal));
+        window.dispatchEvent(new Event('sp_courier_rating_updated'));
+      } catch {
+        // تجاهل
+      }
+
+      const updatedList = await loadCouriersLeaderboard();
+      await loadLiveStats(updatedList);
+
+      const ratedName =
+        targetCourierForRating?.fullName || activeOrderForRating?.courierName || 'الموصل';
+      setRatingToast(rLabels.successToast(ratedName, selectedStars));
+      setRatingModalOpen(false);
+      setSelectedTags([]);
+      setRatingComment('');
+      setTimeout(() => setRatingToast(null), 6000);
+    } finally {
+      setSubmittingRating(false);
+    }
+  }
 
   const heroBoxTitle = isAdmin
     ? t('hub.heroAdmin')
@@ -676,6 +1164,232 @@ export default function HomeWelcomePage() {
         }
       `}</style>
 
+      {/* إشعار نجاح إرسال التقييم التلقائي */}
+      {ratingToast && (
+        <div className="rounded-2xl bg-emerald-500/15 border border-emerald-400/45 px-5 py-3.5 flex items-center justify-between gap-3 text-xs sm:text-sm font-black text-emerald-200 shadow-xl">
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+            <span>{ratingToast}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRatingToast(null)}
+            className="p-1 rounded-lg text-emerald-300 hover:bg-emerald-500/20 transition cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* نافذة التقييم التلقائي للموصل عند الضغط على "قيّم تجربة التوصيل" */}
+      {ratingModalOpen && (
+        <div
+          onClick={() => !submittingRating && setRatingModalOpen(false)}
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl bg-[#0a111f] border border-amber-400/35 shadow-2xl overflow-hidden"
+          >
+            <div className="px-6 py-4 bg-gradient-to-l from-amber-500/15 via-cyan-500/10 to-transparent border-b border-white/10 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center">
+                  <Star className="w-5 h-5 fill-amber-400" />
+                </div>
+                <div>
+                  <h3 className="text-sm sm:text-base font-black text-white">
+                    {rLabels.modalTitle}
+                  </h3>
+                  <p className="text-[11px] text-slate-400">{rLabels.modalSub}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => !submittingRating && setRatingModalOpen(false)}
+                className="p-1.5 rounded-xl bg-slate-800/80 text-slate-400 hover:text-white transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitCourierRating} className="p-6 space-y-5">
+              {/* اختيار الطلب المكتمل إذا كان لدى المريض أكثر من طلب */}
+              {completedOrders.length > 1 && (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-slate-300">
+                    {rLabels.selectOrderLabel}
+                  </label>
+                  <select
+                    value={activeOrderForRating?.id || ''}
+                    onChange={(e) => setSelectedOrderId(e.target.value)}
+                    className="w-full bg-[#060b15] border border-slate-800 focus:border-amber-400 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-white outline-none"
+                  >
+                    {completedOrders.map((ord) => (
+                      <option key={ord.id} value={ord.id} className="bg-slate-900 text-white">
+                        {ord.summary} — {ord.courierName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* بطاقة الموصل المرتبط تلقائياً بالطلب */}
+              {activeOrderForRating?.courierId && targetCourierForRating ? (
+                <div className="rounded-2xl bg-[#060b15] border border-cyan-500/25 p-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-full bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center text-cyan-300 font-black text-sm shrink-0 overflow-hidden">
+                      {targetCourierForRating.avatarUrl ? (
+                        <img
+                          src={targetCourierForRating.avatarUrl}
+                          alt={targetCourierForRating.fullName}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Truck className="w-5 h-5" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold text-cyan-400 block">
+                        {rLabels.courierAssignedLabel}
+                      </span>
+                      <p className="text-sm font-black text-white truncate">
+                        {targetCourierForRating.fullName}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        {targetCourierForRating.ratingCount > 0 ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300">
+                            <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                            <span>{targetCourierForRating.rating.toFixed(1)}</span>
+                            <span className="text-slate-500">
+                              ({rLabels.reviewsCount(targetCourierForRating.ratingCount)})
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">{rLabels.noReviewsYet}</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {targetCourierForRating.isHighlyTrusted && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[10px] font-black shrink-0">
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>{rLabels.trustedBadge}</span>
+                    </span>
+                  )}
+                </div>
+              ) : (
+                couriersLeaderboard.length > 0 && (
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-bold text-slate-300">
+                      {rLabels.selectCourierLabel}
+                    </label>
+                    <select
+                      value={manualCourierId}
+                      onChange={(e) => setManualCourierId(e.target.value)}
+                      className="w-full bg-[#060b15] border border-slate-800 focus:border-amber-400 rounded-2xl px-3.5 py-3 text-xs font-bold text-white outline-none"
+                    >
+                      {couriersLeaderboard.map((c) => (
+                        <option key={c.id} value={c.id} className="bg-slate-900 text-white">
+                          {c.fullName} ({c.city}) —{' '}
+                          {c.ratingCount > 0 ? `${c.rating.toFixed(1)} ★` : rLabels.newCourierBadge}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )
+              )}
+
+              {/* اختيار النجوم التفاعلي */}
+              <div className="rounded-2xl bg-[#060b15] border border-white/10 p-4 text-center space-y-2.5">
+                <p className="text-xs font-bold text-slate-300">{rLabels.starsPrompt}</p>
+                <div dir="ltr" className="flex items-center justify-center gap-2">
+                  {[1, 2, 3, 4, 5].map((starNum) => {
+                    const active = (hoveredStar || selectedStars) >= starNum;
+                    return (
+                      <button
+                        key={starNum}
+                        type="button"
+                        onMouseEnter={() => setHoveredStar(starNum)}
+                        onMouseLeave={() => setHoveredStar(0)}
+                        onClick={() => setSelectedStars(starNum)}
+                        className="p-1.5 rounded-xl transition-transform hover:scale-115 active:scale-95 cursor-pointer"
+                      >
+                        <Star
+                          className={`w-8 h-8 transition-colors ${
+                            active
+                              ? 'fill-amber-400 text-amber-400 drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]'
+                              : 'text-slate-600'
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-xs font-black text-amber-300">
+                  {rLabels.starLabels[(hoveredStar || selectedStars) - 1]}
+                </p>
+              </div>
+
+              {/* وسوم الإشادة السريعة */}
+              <div className="flex flex-wrap gap-2">
+                {rLabels.quickTags.map((tag) => {
+                  const isPicked = selectedTags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => toggleQuickTag(tag)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                        isPicked
+                          ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
+                          : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* ملاحظة اختيارية */}
+              <textarea
+                rows={2}
+                value={ratingComment}
+                onChange={(e) => setRatingComment(e.target.value)}
+                placeholder={rLabels.commentPlaceholder}
+                className="w-full bg-[#060b15] border border-slate-800 focus:border-amber-400 rounded-2xl p-3 text-xs text-white placeholder:text-slate-500 outline-none resize-none"
+              />
+
+              {ratingWarning && (
+                <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs font-bold text-rose-300 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{ratingWarning}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submittingRating}
+                className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-l from-amber-400 via-yellow-400 to-teal-300 hover:opacity-95 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 transition cursor-pointer disabled:opacity-60"
+              >
+                {submittingRating ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{rLabels.submittingBtn}</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-4 h-4" />
+                    <span>{rLabels.submitBtn}</span>
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* =========================================================
           1. بطاقة الترحيب الرئيسية 3D
          ========================================================= */}
@@ -740,6 +1454,34 @@ export default function HomeWelcomePage() {
               )}
             </div>
 
+            {/* شريط ترتيب المندوب وتقييمه الخاص ليرى مستواه بين الموصلين */}
+            {isLoggedIn && isCourier && currentCourierOwnStats && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-black">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                  <span>
+                    {currentCourierOwnStats.ratingCount > 0
+                      ? `${currentCourierOwnStats.rating.toFixed(1)} (${rLabels.reviewsCount(currentCourierOwnStats.ratingCount)})`
+                      : rLabels.noReviewsYet}
+                  </span>
+                </span>
+
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 text-xs font-black">
+                  <Trophy className="w-3.5 h-3.5 text-cyan-300" />
+                  <span>
+                    {rLabels.rankBadge(currentCourierOwnStats.rank, couriersLeaderboard.length)}
+                  </span>
+                </span>
+
+                {currentCourierOwnStats.isHighlyTrusted && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-xs font-black shadow-[0_0_18px_rgba(16,185,129,0.2)]">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>{rLabels.trustedBadge}</span>
+                  </span>
+                )}
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center gap-2.5 text-xs font-extrabold">
               <span className="text-cyan-200/90">{divisionTitle}</span>
               <span className="inline-flex items-center gap-1 text-slate-300">
@@ -773,14 +1515,19 @@ export default function HomeWelcomePage() {
                 </span>
               )}
 
+              {/* زر قيّم تجربة التوصيل: يفتح نافذة التقييم التلقائي للموصل مباشرة */}
               {isLoggedIn && !isCourier && completedCount > 0 && (
-                <Link
-                  href={requestsHref}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-[11px] font-black transition"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRatingWarning(null);
+                    setRatingModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-500/20 hover:bg-amber-500/30 active:scale-95 border border-amber-400/55 text-amber-200 text-[11px] font-black shadow-[0_0_20px_rgba(245,158,11,0.2)] transition cursor-pointer"
                 >
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                   <span>{t('hub.rateCourier')}</span>
-                </Link>
+                </button>
               )}
             </div>
 
@@ -1032,7 +1779,109 @@ export default function HomeWelcomePage() {
       </section>
 
       {/* =========================================================
-          3. قسم ميثاق الأمانة وعدم الاستغلال
+          3. تصنيف الموصلين الموثوقين وتقييماتهم العلنية
+         ========================================================= */}
+      {couriersLeaderboard.length > 0 && (
+        <section className="rounded-[26px] bg-gradient-to-b from-[#091423] to-[#060c16] border border-amber-400/25 p-6 sm:p-7 shadow-[0_24px_60px_rgba(0,0,0,0.7)] space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+            <div className="space-y-1">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-amber-300">
+                <Trophy className="w-3.5 h-3.5" />
+                <span>{rLabels.leaderboardBadge}</span>
+              </span>
+              <h2 className="text-lg sm:text-xl font-black text-white">
+                {rLabels.leaderboardTitle}
+              </h2>
+              <p className="text-xs text-slate-400">{rLabels.leaderboardSub}</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {couriersLeaderboard.slice(0, 6).map((courier) => {
+              const isMe = user?.id === courier.id;
+              return (
+                <div
+                  key={courier.id}
+                  className={`rounded-2xl p-4 border transition flex flex-col justify-between gap-3 ${
+                    courier.isHighlyTrusted
+                      ? 'bg-gradient-to-b from-emerald-500/[0.08] to-[#070e1b] border-emerald-400/35'
+                      : isMe
+                        ? 'bg-cyan-500/[0.08] border-cyan-400/40'
+                        : 'bg-[#070e1b]/90 border-white/[0.08]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="relative w-11 h-11 rounded-full bg-slate-800 border border-white/15 flex items-center justify-center text-cyan-300 font-black text-sm shrink-0 overflow-hidden">
+                        {courier.avatarUrl ? (
+                          <img
+                            src={courier.avatarUrl}
+                            alt={courier.fullName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span>{courier.fullName.slice(0, 2).toUpperCase()}</span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <h3 className="text-sm font-black text-white truncate">
+                            {courier.fullName}
+                          </h3>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                          <MapPin className="w-3 h-3 text-cyan-400" />
+                          <span>{courier.city}</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    <span
+                      dir="ltr"
+                      className={`px-2.5 py-1 rounded-xl text-xs font-black shrink-0 ${
+                        courier.rank === 1
+                          ? 'bg-amber-500/20 border border-amber-400/45 text-amber-300'
+                          : 'bg-slate-800 border border-white/10 text-slate-300'
+                      }`}
+                    >
+                      #{courier.rank}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06] text-xs">
+                    <div className="flex items-center gap-1.5 font-black text-amber-300">
+                      <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                      <span>
+                        {courier.ratingCount > 0 ? courier.rating.toFixed(1) : '—'}
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-400">
+                        ({courier.ratingCount > 0
+                          ? rLabels.reviewsCount(courier.ratingCount)
+                          : rLabels.noReviewsYet})
+                      </span>
+                    </div>
+
+                    {courier.isHighlyTrusted ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/45 text-emerald-300 text-[10px] font-black">
+                        <ShieldCheck className="w-3 h-3" />
+                        <span>{rLabels.trustedBadge}</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-400/25 text-cyan-300 text-[10px] font-bold">
+                        <span>{rLabels.verifiedCourierBadge}</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* =========================================================
+          4. قسم ميثاق الأمانة وعدم الاستغلال
          ========================================================= */}
       <section
         onMouseMove={pledgeParallax.handleMouseMove}

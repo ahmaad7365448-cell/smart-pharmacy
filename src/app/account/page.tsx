@@ -35,6 +35,8 @@ import {
   Hourglass,
   Ban,
   Receipt,
+  Star,
+  Trophy,
 } from 'lucide-react';
 import ChangePasswordModal from '@/components/ChangePasswordModal';
 import { useLanguage } from '@/context/LanguageContext';
@@ -43,6 +45,7 @@ const SHOPIER_PAYMENT_URL =
   process.env.NEXT_PUBLIC_SHOPIER_PRODUCT_URL || 'https://www.shopier.com/sanad2026/53504496';
 
 const PRIMARY_ADMIN_EMAIL = 'aborame5230200@icloud.com';
+const HIGH_TRUST_MIN_RATING = 4.7;
 
 const TURKEY_DISTRICTS: Record<string, string[]> = {
   Bursa: [
@@ -220,6 +223,14 @@ const INVOICE_LABELS = {
     daysUnit: 'يوم',
     daysRemainingText: (rem: number, total: number) => `متبقي ${rem} من أصل ${total} أيام`,
     expiredText: 'انتهت المهلة المجانية (0 أيام متبقية)',
+    reputationTitle: 'تقييمك العام ومستوى الموثوقية بين الموصلين',
+    reputationSub: 'يُحدَّث تلقائياً من تقييمات طالبي الدواء ويظهر علناً لتعزيز ثقة العملاء بك',
+    trustedBadge: 'موصل موثوق جداً',
+    trustedHintActive: 'تهانينا! تقييمك المرتفع يمنحك شارة «موصل موثوق جداً» أمام جميع طالبي الدواء.',
+    trustedHintGoal: 'حافظ على تقييم 4.7 نجوم فأعلى للحصول على شارة «موصل موثوق جداً» أمام طالبي الدواء.',
+    rankText: (rank: number, total: number) => `المركز #${rank} من أصل ${total} موصلين`,
+    reviewsText: (count: number) => (count === 1 ? 'تقييم واحد من مريض' : `${count} تقييمات من المرضى`),
+    noReviewsText: 'لا توجد تقييمات بعد',
   },
   en: {
     barTitle: 'Courier Subscription Validity Bar',
@@ -243,6 +254,14 @@ const INVOICE_LABELS = {
     daysUnit: 'days',
     daysRemainingText: (rem: number, total: number) => `${rem} of ${total} days remaining`,
     expiredText: 'Free trial expired (0 days left)',
+    reputationTitle: 'Public Rating & Courier Trust Standing',
+    reputationSub: 'Automatically updated from patient delivery ratings and displayed publicly',
+    trustedBadge: 'Highly Trusted Courier',
+    trustedHintActive: 'Your high score displays the "Highly Trusted Courier" badge to all patients.',
+    trustedHintGoal: 'Maintain a 4.7+ star rating to earn the "Highly Trusted Courier" badge.',
+    rankText: (rank: number, total: number) => `Rank #${rank} out of ${total} couriers`,
+    reviewsText: (count: number) => (count === 1 ? '1 patient rating' : `${count} patient ratings`),
+    noReviewsText: 'No ratings yet',
   },
   tr: {
     barTitle: 'Kurye Abonelik Süre Çubuğu',
@@ -266,6 +285,14 @@ const INVOICE_LABELS = {
     daysUnit: 'gün',
     daysRemainingText: (rem: number, total: number) => `${total} günden ${rem} gün kaldı`,
     expiredText: 'Ücretsiz deneme süresi doldu (0 gün)',
+    reputationTitle: 'Genel Puanınız ve Kuryeler Arası Güven Sıralamanız',
+    reputationSub: 'Hasta değerlendirmelerinden otomatik güncellenir ve hastalara görünür',
+    trustedBadge: 'Çok Güvenilir Kurye',
+    trustedHintActive: 'Yüksek puanınız sayesinde tüm hastalara «Çok Güvenilir Kurye» rozetiyle görünüyorsunuz.',
+    trustedHintGoal: '«Çok Güvenilir Kurye» rozeti kazanmak için 4.7 ve üzeri puan ortalamasını koruyun.',
+    rankText: (rank: number, total: number) => `${total} kurye arasında #${rank}. sıra`,
+    reviewsText: (count: number) => `${count} hasta değerlendirmesi`,
+    noReviewsText: 'Henüz değerlendirme yok',
   },
 } as const;
 
@@ -389,6 +416,12 @@ export default function AccountPage() {
   const [subscriptionStatus, setSubscriptionStatus] = useState<string | null>(null);
   const [paidAmountRecord, setPaidAmountRecord] = useState<string | null>(null);
 
+  // بيانات التقييم وترتيب المندوب بين الموصلين
+  const [courierRating, setCourierRating] = useState<number>(0);
+  const [courierRatingCount, setCourierRatingCount] = useState<number>(0);
+  const [courierRank, setCourierRank] = useState<number>(1);
+  const [totalCouriersCount, setTotalCouriersCount] = useState<number>(1);
+
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [districtDropdownOpen, setDistrictDropdownOpen] = useState(false);
@@ -485,6 +518,96 @@ export default function AccountPage() {
     [supabase]
   );
 
+  const loadCourierReputation = useCallback(
+    async (targetCourierId: string) => {
+      try {
+        const { data: allCouriers } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('role', 'courier')
+          .limit(200);
+
+        const ratingAggMap = new Map<string, { sum: number; count: number }>();
+        try {
+          const { data: ratingsRows, error: ratingsErr } = await supabase
+            .from('courier_ratings')
+            .select('courier_id, rating')
+            .limit(1000);
+
+          if (!ratingsErr && Array.isArray(ratingsRows)) {
+            for (const r of ratingsRows as Array<Record<string, unknown>>) {
+              const cid = String(r.courier_id || '');
+              const val = Number(r.rating || 0);
+              if (cid && val > 0) {
+                const prev = ratingAggMap.get(cid) || { sum: 0, count: 0 };
+                ratingAggMap.set(cid, { sum: prev.sum + val, count: prev.count + 1 });
+              }
+            }
+          }
+        } catch {
+          // تجاهل
+        }
+
+        let localRatingsStore: Record<string, { sum: number; count: number }> = {};
+        try {
+          const rawLocal = window.localStorage.getItem('sp_courier_ratings_agg');
+          if (rawLocal) localRatingsStore = JSON.parse(rawLocal);
+        } catch {
+          // تجاهل
+        }
+
+        const list = (Array.isArray(allCouriers) ? allCouriers : []).map(
+          (row: Record<string, unknown>) => {
+            const id = String(row.id || '');
+            const profileAvg = Number(
+              row.rating ?? row.average_rating ?? row.avg_rating ?? row.courier_rating ?? 0
+            );
+            const profileCount = Number(
+              row.rating_count ?? row.ratings_count ?? row.total_ratings ?? row.reviews_count ?? 0
+            );
+
+            const dbAgg = ratingAggMap.get(id);
+            const localAgg = localRatingsStore[id];
+
+            let finalRating = profileAvg;
+            let finalCount = profileCount;
+
+            if (dbAgg && dbAgg.count >= finalCount) {
+              finalCount = dbAgg.count;
+              finalRating = Number((dbAgg.sum / dbAgg.count).toFixed(2));
+            }
+            if (localAgg && localAgg.count > finalCount) {
+              finalCount = localAgg.count;
+              finalRating = Number((localAgg.sum / localAgg.count).toFixed(2));
+            }
+
+            return {
+              id,
+              rating: finalRating > 0 ? Number(finalRating.toFixed(1)) : 0,
+              ratingCount: finalCount,
+            };
+          }
+        );
+
+        list.sort((a, b) => {
+          if (b.rating !== a.rating) return b.rating - a.rating;
+          return b.ratingCount - a.ratingCount;
+        });
+
+        setTotalCouriersCount(Math.max(1, list.length));
+        const myIndex = list.findIndex((c) => c.id === targetCourierId);
+        if (myIndex !== -1) {
+          setCourierRank(myIndex + 1);
+          setCourierRating(list[myIndex].rating);
+          setCourierRatingCount(list[myIndex].ratingCount);
+        }
+      } catch {
+        // الحفاظ على القيم الحالية
+      }
+    },
+    [supabase]
+  );
+
   const loadAccountData = useCallback(async () => {
     setLoading(true);
     try {
@@ -566,6 +689,8 @@ export default function AccountPage() {
           profile.trial_ends_at || profile.subscription_expires_at || null;
 
         if (strictRole === 'courier') {
+          await loadCourierReputation(user.id);
+
           if (!resolvedExpiry && rawSubStatus !== 'expired' && rawSubStatus !== 'active') {
             resolvedExpiry = await grantInitialSevenDayTrial(
               user.id,
@@ -614,6 +739,7 @@ export default function AccountPage() {
         setFullName(user.user_metadata?.full_name || '');
         setApprovalStatus(strictRole === 'courier' ? 'pending' : 'approved');
         if (strictRole === 'courier') {
+          await loadCourierReputation(user.id);
           const defaultTrialEnd = new Date(
             new Date(accountCreatedIso).getTime() + 7 * 24 * 60 * 60 * 1000
           ).toISOString();
@@ -627,7 +753,7 @@ export default function AccountPage() {
     } finally {
       setLoading(false);
     }
-  }, [supabase, grantInitialSevenDayTrial]);
+  }, [supabase, grantInitialSevenDayTrial, loadCourierReputation]);
 
   useEffect(() => {
     loadAccountData();
@@ -889,19 +1015,19 @@ export default function AccountPage() {
     const ratio = days / effectiveTotal;
     const pct = Math.min(100, Math.max(10, Math.round(ratio * 100)));
 
-    // تدرج الألوان حسب المدة المتبقية: أخضر -> أصفر -> أحمر
-    let colorClass = 'bg-gradient-to-l from-emerald-400 to-green-500 shadow-[0_0_14px_rgba(16,185,129,0.5)]';
+    let colorClass =
+      'bg-gradient-to-l from-emerald-400 to-green-500 shadow-[0_0_14px_rgba(16,185,129,0.5)]';
     let textClass = 'text-emerald-300';
     let borderClass = 'border-emerald-500/40';
 
     if (ratio <= 0.29) {
-      // يومان أو أقل من 7 أيام -> أحمر
-      colorClass = 'bg-gradient-to-l from-orange-500 to-rose-600 shadow-[0_0_14px_rgba(244,63,94,0.55)]';
+      colorClass =
+        'bg-gradient-to-l from-orange-500 to-rose-600 shadow-[0_0_14px_rgba(244,63,94,0.55)]';
       textClass = 'text-rose-300';
       borderClass = 'border-rose-500/45';
     } else if (ratio <= 0.58) {
-      // 3 أو 4 أيام من 7 أيام -> أصفر / برتقالي
-      colorClass = 'bg-gradient-to-l from-yellow-400 to-amber-500 shadow-[0_0_14px_rgba(245,158,11,0.5)]';
+      colorClass =
+        'bg-gradient-to-l from-yellow-400 to-amber-500 shadow-[0_0_14px_rgba(245,158,11,0.5)]';
       textClass = 'text-amber-300';
       borderClass = 'border-amber-500/45';
     }
@@ -1008,6 +1134,9 @@ export default function AccountPage() {
     () => (userId ? `INV-${userId.slice(0, 6).toUpperCase()}-26` : 'INV-000000'),
     [userId]
   );
+
+  const isHighlyTrustedCourier =
+    role === 'courier' && courierRating >= HIGH_TRUST_MIN_RATING && courierRatingCount >= 1;
 
   if (loading) {
     return (
@@ -1336,6 +1465,13 @@ export default function AccountPage() {
                   </span>
                 )}
 
+                {isHighlyTrustedCourier && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[11px] font-black shadow-[0_0_16px_rgba(16,185,129,0.25)]">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>{inv.trustedBadge}</span>
+                  </span>
+                )}
+
                 {role === 'courier' && approvalStatus === 'approved' && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold">
                     <BadgeCheck className="w-3.5 h-3.5" />
@@ -1393,6 +1529,68 @@ export default function AccountPage() {
             </span>
           </div>
         </div>
+
+        {/* بطاقة تقييم المندوب وترتيبه بين الموصلين */}
+        {role === 'courier' && (
+          <div className="relative z-10 rounded-3xl bg-gradient-to-b from-[#0d1728] to-[#080e1a] border border-amber-400/35 p-6 shadow-2xl space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-400/35 flex items-center justify-center text-amber-300">
+                  <Trophy className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base sm:text-lg font-black text-white">
+                    {inv.reputationTitle}
+                  </h2>
+                  <p className="text-[11px] text-slate-400">{inv.reputationSub}</p>
+                </div>
+              </div>
+
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 text-xs font-black">
+                <Trophy className="w-3.5 h-3.5 text-cyan-300" />
+                <span>{inv.rankText(courierRank, totalCouriersCount)}</span>
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <span className="text-3xl sm:text-4xl font-black text-amber-300 tabular-nums">
+                  {courierRatingCount > 0 ? courierRating.toFixed(1) : '—'}
+                </span>
+                <div className="space-y-1">
+                  <div dir="ltr" className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <Star
+                        key={n}
+                        className={`w-4 h-4 ${
+                          courierRating >= n - 0.3 && courierRatingCount > 0
+                            ? 'fill-amber-400 text-amber-400'
+                            : 'text-slate-600'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <p className="text-xs font-bold text-slate-400">
+                    {courierRatingCount > 0
+                      ? inv.reviewsText(courierRatingCount)
+                      : inv.noReviewsText}
+                  </p>
+                </div>
+              </div>
+
+              {isHighlyTrustedCourier && (
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-emerald-500/15 border border-emerald-400/45 text-emerald-200 text-xs font-black">
+                  <ShieldCheck className="w-4 h-4 text-emerald-300" />
+                  <span>{inv.trustedBadge}</span>
+                </div>
+              )}
+            </div>
+
+            <p className="text-xs text-slate-300 bg-[#050912] border border-white/10 rounded-2xl px-4 py-3">
+              {isHighlyTrustedCourier ? inv.trustedHintActive : inv.trustedHintGoal}
+            </p>
+          </div>
+        )}
 
         {/* تنبيه حالة اعتماد المندوب عند المراجعة أو الرفض */}
         {role === 'courier' && approvalStatus !== 'approved' && (
@@ -1496,7 +1694,6 @@ export default function AccountPage() {
               </div>
             </div>
 
-            {/* جدول بيانات الفاتورة */}
             <div className="rounded-2xl bg-[#050912] border border-white/10 overflow-hidden divide-y divide-white/[0.07] text-xs sm:text-sm">
               <div className="flex items-center justify-between px-4 py-3 bg-white/[0.02]">
                 <span className="text-slate-400 font-bold">{inv.invoiceNo}</span>
@@ -1574,7 +1771,6 @@ export default function AccountPage() {
               </div>
             </div>
 
-            {/* شريط التقدم داخل الفاتورة */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px] text-slate-400 font-semibold">
                 <span>{t('acc.subCurrentCycle', { days: totalCycleDays })}</span>
