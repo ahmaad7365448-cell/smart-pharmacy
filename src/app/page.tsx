@@ -20,8 +20,8 @@ import { useLanguage } from '@/context/LanguageContext';
 const transparentImageCache = new Map<string, string>();
 
 /**
- * يعالج الخلفية الداكنة للمجسمات 3D ويحولها إلى شفافية حقيقية
- * مع دعم تلقائي لصيغ .jpeg و .jpg و .png و .webp
+ * يعالج الخلفية الداكنة والكحلية للمجسمات 3D ويحولها إلى شفافية حقيقية
+ * مع تلاشي ناعم للأطراف لدمج الصورة بالكامل داخل البطاقة دون أي حواف مربعة
  */
 function Transparent3DAsset({
   baseName,
@@ -109,45 +109,61 @@ function Transparent3DAsset({
         const imageData = ctx.getImageData(0, 0, w, h);
         const data = imageData.data;
 
-        const cornerCoords = [
+        // أخذ عينات من كامل محيط الصورة لاكتشاف لون الخلفية بدقة
+        const perimeterCoords = [
           [2, 2],
+          [Math.floor(w * 0.25), 2],
+          [Math.floor(w * 0.5), 2],
+          [Math.floor(w * 0.75), 2],
           [w - 3, 2],
+          [2, Math.floor(h * 0.5)],
+          [w - 3, Math.floor(h * 0.5)],
           [2, h - 3],
+          [Math.floor(w * 0.25), h - 3],
+          [Math.floor(w * 0.5), h - 3],
+          [Math.floor(w * 0.75), h - 3],
           [w - 3, h - 3],
         ];
+
         let sumR = 0;
         let sumG = 0;
         let sumB = 0;
-        let validCorners = 0;
+        let validSamples = 0;
 
-        for (const [cx, cy] of cornerCoords) {
+        for (const [cx, cy] of perimeterCoords) {
           if (cx >= 0 && cy >= 0 && cx < w && cy < h) {
             const cIdx = (cy * w + cx) * 4;
             sumR += data[cIdx];
             sumG += data[cIdx + 1];
             sumB += data[cIdx + 2];
-            validCorners++;
+            validSamples++;
           }
         }
 
-        const avgBgR = validCorners ? sumR / validCorners : 0;
-        const avgBgG = validCorners ? sumG / validCorners : 0;
-        const avgBgB = validCorners ? sumB / validCorners : 0;
-        const isDarkBg = Math.max(avgBgR, avgBgG, avgBgB) < 70;
+        const avgBgR = validSamples ? sumR / validSamples : 0;
+        const avgBgG = validSamples ? sumG / validSamples : 0;
+        const avgBgB = validSamples ? sumB / validSamples : 0;
+        const isDarkOrNavyBg = Math.max(avgBgR, avgBgG, avgBgB) < 120;
 
-        const bgR = isDarkBg ? avgBgR : 0;
-        const bgG = isDarkBg ? avgBgG : 0;
-        const bgB = isDarkBg ? avgBgB : 0;
+        const bgR = isDarkOrNavyBg ? avgBgR : 0;
+        const bgG = isDarkOrNavyBg ? avgBgG : 0;
+        const bgB = isDarkOrNavyBg ? avgBgB : 0;
 
         let minX = w;
         let minY = h;
         let maxX = 0;
         let maxY = 0;
         let hasVisiblePixels = false;
-        const cutoff = 16;
-        const solidThreshold = 88;
+
+        const cutoff = 24;
+        const solidThreshold = 98;
+        const edgeFadeMarginX = w * 0.14;
+        const edgeFadeMarginY = h * 0.14;
 
         for (let y = 0; y < h; y++) {
+          const distY = Math.min(y, h - 1 - y);
+          const edgeFactorY = Math.min(1, distY / Math.max(1, edgeFadeMarginY));
+
           for (let x = 0; x < w; x++) {
             const idx = (y * w + x) * 4;
             const r = data[idx];
@@ -160,20 +176,24 @@ function Transparent3DAsset({
             const colorDist = Math.sqrt(diffR * diffR + diffG * diffG + diffB * diffB);
             const signal = Math.max(colorDist * 0.85, Math.max(diffR, diffG, diffB));
 
-            if (signal <= cutoff) {
+            const distX = Math.min(x, w - 1 - x);
+            const edgeFactorX = Math.min(1, distX / Math.max(1, edgeFadeMarginX));
+            const borderFeather = Math.pow(edgeFactorX * edgeFactorY, 0.75);
+
+            if (signal <= cutoff || borderFeather <= 0.02) {
               data[idx + 3] = 0;
             } else if (signal < solidThreshold) {
               const norm = (signal - cutoff) / (solidThreshold - cutoff);
-              const alphaRatio = Math.pow(norm, 1.35);
+              const alphaRatio = Math.pow(norm, 1.55) * borderFeather;
               const newAlpha = Math.round(alphaRatio * 255);
 
-              const inv = alphaRatio > 0.06 ? 1 / Math.pow(norm, 1.1) : 1;
+              const inv = norm > 0.08 ? 1 / Math.pow(norm, 1.08) : 1;
               data[idx] = Math.min(255, Math.round(diffR * inv));
               data[idx + 1] = Math.min(255, Math.round(diffG * inv));
               data[idx + 2] = Math.min(255, Math.round(diffB * inv));
               data[idx + 3] = newAlpha;
 
-              if (newAlpha > 20) {
+              if (newAlpha > 24) {
                 hasVisiblePixels = true;
                 if (x < minX) minX = x;
                 if (x > maxX) maxX = x;
@@ -181,12 +201,15 @@ function Transparent3DAsset({
                 if (y > maxY) maxY = y;
               }
             } else {
-              data[idx + 3] = 255;
-              hasVisiblePixels = true;
-              if (x < minX) minX = x;
-              if (x > maxX) maxX = x;
-              if (y < minY) minY = y;
-              if (y > maxY) maxY = y;
+              const finalAlpha = Math.round(255 * borderFeather);
+              data[idx + 3] = finalAlpha;
+              if (finalAlpha > 24) {
+                hasVisiblePixels = true;
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+              }
             }
           }
         }
@@ -195,7 +218,7 @@ function Transparent3DAsset({
 
         let finalDataUrl: string;
         if (hasVisiblePixels && maxX > minX && maxY > minY) {
-          const pad = 8;
+          const pad = 10;
           const cropX = Math.max(0, minX - pad);
           const cropY = Math.max(0, minY - pad);
           const cropW = Math.min(w - cropX, maxX - minX + pad * 2);
@@ -244,6 +267,12 @@ function Transparent3DAsset({
 
   return (
     <div
+      style={{
+        WebkitMaskImage:
+          'radial-gradient(ellipse 72% 72% at 50% 50%, #000 58%, transparent 98%)',
+        maskImage:
+          'radial-gradient(ellipse 72% 72% at 50% 50%, #000 58%, transparent 98%)',
+      }}
       className={`relative ${className} flex items-center justify-center select-none overflow-hidden ${floatClassName}`}
     >
       <img
@@ -251,8 +280,8 @@ function Transparent3DAsset({
         alt={alt}
         onError={advanceCandidate}
         className={`${imgClassName} ${
-          transparentUrl ? '' : 'mix-blend-screen'
-        } drop-shadow-[0_12px_26px_rgba(34,211,238,0.24)]`}
+          transparentUrl ? '' : 'mix-blend-lighten brightness-110 contrast-110'
+        } drop-shadow-[0_10px_22px_rgba(34,211,238,0.2)]`}
       />
     </div>
   );
