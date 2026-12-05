@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Download,
   ArrowRight,
+  ArrowUpDown,
   Phone,
   FileText,
   Eye,
@@ -42,12 +43,17 @@ import {
   Database,
   HeartPulse,
   Ban,
+  Star,
+  ShieldCheck,
 } from 'lucide-react';
 import { useUserRole } from '@/lib/useUserRole';
 import { useLanguage } from '@/context/LanguageContext';
 
 type AdminMainSection = 'couriers' | 'orders' | 'chats' | 'users';
 type CourierVerificationStatus = 'pending' | 'approved' | 'rejected';
+type CourierSortOption = 'newest' | 'highest_rating' | 'most_reviews';
+
+const HIGH_TRUST_MIN_RATING = 4.7;
 
 interface RawDocumentField {
   key: string;
@@ -76,6 +82,21 @@ interface UserProfileRecord {
   raw_documents: RawDocumentField[];
   status: CourierVerificationStatus;
   rejection_reason: string;
+  rating: number;
+  rating_count: number;
+  is_highly_trusted: boolean;
+  created_at: string;
+}
+
+interface CourierRatingDetail {
+  id: string;
+  courierId: string;
+  patientId: string;
+  patientName: string;
+  orderId: string;
+  rating: number;
+  tags: string[];
+  comment: string;
   created_at: string;
 }
 
@@ -175,7 +196,7 @@ DO $$
 DECLARE
   tbl text;
 BEGIN
-  FOREACH tbl IN ARRAY ARRAY['profiles', 'requests', 'messages']
+  FOREACH tbl IN ARRAY ARRAY['profiles', 'requests', 'messages', 'courier_ratings']
   LOOP
     IF EXISTS (
       SELECT 1 FROM information_schema.tables
@@ -191,6 +212,60 @@ BEGIN
     END IF;
   END LOOP;
 END $$;`;
+
+const RATING_ADMIN_TEXT = {
+  ar: {
+    thRating: 'التقييم والموثوقية',
+    sortNewest: 'الأحدث انضماماً',
+    sortHighestRating: 'الأعلى تقييماً ★',
+    sortMostReviews: 'الأكثر تقييمات',
+    trustedBadge: 'موصل موثوق جداً',
+    verifiedBadge: 'موصل معتمد',
+    newCourierBadge: 'موصل جديد',
+    noRatingsYet: 'لا توجد تقييمات بعد',
+    reviewsCount: (n: number) => (n === 1 ? 'تقييم واحد' : `${n} تقييمات`),
+    inspectRatingSummary: 'التقييم العام والموثوقية',
+    inspectReviewsTitle: (n: number) => `سجل تقييمات المرضى للمندوب (${n})`,
+    inspectNoReviews: 'لم يستلم هذا المندوب أي تقييمات من المرضى حتى الآن.',
+    patientFallback: 'مريض مسجّل',
+    csvRating: 'متوسط التقييم',
+    csvReviewsCount: 'عدد التقييمات',
+  },
+  en: {
+    thRating: 'Rating & Trust',
+    sortNewest: 'Newest First',
+    sortHighestRating: 'Highest Rated ★',
+    sortMostReviews: 'Most Reviews',
+    trustedBadge: 'Highly Trusted',
+    verifiedBadge: 'Verified Courier',
+    newCourierBadge: 'New Courier',
+    noRatingsYet: 'No ratings yet',
+    reviewsCount: (n: number) => (n === 1 ? '1 review' : `${n} reviews`),
+    inspectRatingSummary: 'Overall Rating & Trust',
+    inspectReviewsTitle: (n: number) => `Patient Reviews Log (${n})`,
+    inspectNoReviews: 'This courier has not received any patient ratings yet.',
+    patientFallback: 'Registered Patient',
+    csvRating: 'Average Rating',
+    csvReviewsCount: 'Reviews Count',
+  },
+  tr: {
+    thRating: 'Puan ve Güvenilirlik',
+    sortNewest: 'En Yeni Kayıt',
+    sortHighestRating: 'En Yüksek Puan ★',
+    sortMostReviews: 'En Çok Değerlendirme',
+    trustedBadge: 'Çok Güvenilir Kurye',
+    verifiedBadge: 'Onaylı Kurye',
+    newCourierBadge: 'Yeni Kurye',
+    noRatingsYet: 'Henüz değerlendirme yok',
+    reviewsCount: (n: number) => `${n} değerlendirme`,
+    inspectRatingSummary: 'Genel Puan ve Güvenilirlik',
+    inspectReviewsTitle: (n: number) => `Hasta Değerlendirme Geçmişi (${n})`,
+    inspectNoReviews: 'Bu kurye henüz hastalardan değerlendirme almadı.',
+    patientFallback: 'Kayıtlı Hasta',
+    csvRating: 'Ortalama Puan',
+    csvReviewsCount: 'Değerlendirme Sayısı',
+  },
+} as const;
 
 function extractTokensFromCookies(): { access_token: string; refresh_token: string } | null {
   if (typeof document === 'undefined') return null;
@@ -296,6 +371,13 @@ function normalizeProfileRow(raw: Record<string, any>): UserProfileRecord {
     status = 'pending';
   }
 
+  const profileRating = Number(
+    raw.rating ?? raw.average_rating ?? raw.avg_rating ?? raw.courier_rating ?? 0
+  );
+  const profileRatingCount = Number(
+    raw.rating_count ?? raw.ratings_count ?? raw.total_ratings ?? raw.reviews_count ?? 0
+  );
+
   return {
     id: String(raw.id),
     full_name: raw.full_name || raw.name || '',
@@ -311,6 +393,9 @@ function normalizeProfileRow(raw: Record<string, any>): UserProfileRecord {
     raw_documents: extractRawDocuments(raw),
     status,
     rejection_reason: raw.rejection_reason || '',
+    rating: profileRating > 0 ? Number(profileRating.toFixed(1)) : 0,
+    rating_count: profileRatingCount,
+    is_highly_trusted: profileRating >= HIGH_TRUST_MIN_RATING && profileRatingCount >= 1,
     created_at: raw.created_at || new Date().toISOString(),
   };
 }
@@ -338,7 +423,8 @@ function parseSupabaseStorageUrl(url: string): { bucket: string; path: string } 
 }
 
 export default function AdminCommandCenterPage() {
-  const { t, dir, isRTL } = useLanguage();
+  const { t, dir, isRTL, lang } = useLanguage();
+  const rText = RATING_ADMIN_TEXT[lang === 'tr' ? 'tr' : lang === 'en' ? 'en' : 'ar'];
   const supabase = useMemo(() => getAuthenticatedSupabase(), []);
   const { user, role, loading: authLoading } = useUserRole();
 
@@ -380,8 +466,11 @@ export default function AdminCommandCenterPage() {
   const [activeSection, setActiveSection] = useState<AdminMainSection>('couriers');
 
   // كافة الملفات الشخصية (مناديب + مرضى + إدارة)
-  const [allProfiles, setAllProfiles] = useState<UserProfileRecord[]>([]);
+  const [rawProfiles, setRawProfiles] = useState<UserProfileRecord[]>([]);
   const [loadingProfiles, setLoadingProfiles] = useState(true);
+
+  // سجل تقييمات الموصلين
+  const [courierRatings, setCourierRatings] = useState<CourierRatingDetail[]>([]);
 
   // طلبات الأدوية
   const [orders, setOrders] = useState<AdminOrderRecord[]>([]);
@@ -399,6 +488,7 @@ export default function AdminCommandCenterPage() {
 
   // فلاتر المناديب والمستخدمين
   const [activeCourierTab, setActiveCourierTab] = useState<'all' | CourierVerificationStatus>('all');
+  const [courierSortBy, setCourierSortBy] = useState<CourierSortOption>('newest');
   const [searchQuery, setSearchQuery] = useState('');
   const [cityFilter, setCityFilter] = useState('all');
 
@@ -410,7 +500,7 @@ export default function AdminCommandCenterPage() {
   const [copiedSql, setCopiedSql] = useState(false);
 
   // نافذة الفحص والوثائق والعارض المكبّر
-  const [inspectProfile, setInspectProfile] = useState<UserProfileRecord | null>(null);
+  const [inspectProfileId, setInspectProfileId] = useState<string | null>(null);
   const [resolvedDocs, setResolvedDocs] = useState<ResolvedDocumentItem[]>([]);
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [failedDocKeys, setFailedDocKeys] = useState<Record<string, boolean>>({});
@@ -482,13 +572,49 @@ export default function AdminCommandCenterPage() {
           if (!item.full_name) item.full_name = t('admin.registeredUser');
           return item;
         });
-        setAllProfiles(normalized);
+        setRawProfiles(normalized);
         return normalized;
       } finally {
         if (!silent) setLoadingProfiles(false);
       }
     },
     [ensureAuthenticatedClient, showToast, supabase, t]
+  );
+
+  // جلب جميع تقييمات الموصلين من جدول courier_ratings
+  const fetchAllCourierRatings = useCallback(
+    async (profilesLookup: Map<string, UserProfileRecord>) => {
+      try {
+        await ensureAuthenticatedClient();
+        const { data, error } = await supabase
+          .from('courier_ratings')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(1000);
+
+        if (!error && Array.isArray(data)) {
+          const mapped: CourierRatingDetail[] = data.map((row: Record<string, any>) => {
+            const pId = String(row.patient_id || row.user_id || '');
+            const pInfo = profilesLookup.get(pId);
+            return {
+              id: String(row.id || Math.random()),
+              courierId: String(row.courier_id || ''),
+              patientId: pId,
+              patientName: pInfo?.full_name || rText.patientFallback,
+              orderId: String(row.order_id || row.request_id || ''),
+              rating: Number(row.rating || 0),
+              tags: Array.isArray(row.tags) ? row.tags.map(String) : [],
+              comment: String(row.comment || row.rating_comment || ''),
+              created_at: row.created_at || new Date().toISOString(),
+            };
+          });
+          setCourierRatings(mapped);
+        }
+      } catch {
+        // الاعتماد على أعمدة التقييم في profiles عند عدم توفر الجدول
+      }
+    },
+    [ensureAuthenticatedClient, rText.patientFallback, supabase]
   );
 
   // جلب جميع طلبات الأدوية في النظام
@@ -620,9 +746,13 @@ export default function AdminCommandCenterPage() {
       for (const p of loadedProfiles) {
         map.set(p.id, p);
       }
-      await Promise.all([fetchAllOrders(map, silent), fetchAllMessages(map, silent)]);
+      await Promise.all([
+        fetchAllOrders(map, silent),
+        fetchAllMessages(map, silent),
+        fetchAllCourierRatings(map),
+      ]);
     },
-    [fetchAllMessages, fetchAllOrders, fetchAllProfiles]
+    [fetchAllCourierRatings, fetchAllMessages, fetchAllOrders, fetchAllProfiles]
   );
 
   useEffect(() => {
@@ -647,12 +777,53 @@ export default function AdminCommandCenterPage() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => {
         loadAllAdminData(true);
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'courier_ratings' }, () => {
+        loadAllAdminData(true);
+      })
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
   }, [authLoading, isAdmin, loadAllAdminData, supabase]);
+
+  // دمج الملفات الشخصية مع متوسط التقييمات الفعلي من courier_ratings
+  const allProfiles = useMemo(() => {
+    const aggMap = new Map<string, { sum: number; count: number }>();
+    for (const r of courierRatings) {
+      if (!r.courierId || r.rating <= 0) continue;
+      const prev = aggMap.get(r.courierId) || { sum: 0, count: 0 };
+      aggMap.set(r.courierId, { sum: prev.sum + r.rating, count: prev.count + 1 });
+    }
+
+    return rawProfiles.map((profile) => {
+      const dbAgg = aggMap.get(profile.id);
+      let finalRating = profile.rating;
+      let finalCount = profile.rating_count;
+
+      if (dbAgg && dbAgg.count >= finalCount) {
+        finalCount = dbAgg.count;
+        finalRating = Number((dbAgg.sum / dbAgg.count).toFixed(1));
+      }
+
+      return {
+        ...profile,
+        rating: finalRating,
+        rating_count: finalCount,
+        is_highly_trusted: finalRating >= HIGH_TRUST_MIN_RATING && finalCount >= 1,
+      };
+    });
+  }, [rawProfiles, courierRatings]);
+
+  const inspectProfile = useMemo(() => {
+    if (!inspectProfileId) return null;
+    return allProfiles.find((p) => p.id === inspectProfileId) || null;
+  }, [allProfiles, inspectProfileId]);
+
+  const inspectCourierReviews = useMemo(() => {
+    if (!inspectProfile) return [];
+    return courierRatings.filter((r) => r.courierId === inspectProfile.id);
+  }, [courierRatings, inspectProfile]);
 
   // حل وعرض صور ووثائق الحساب المختار للفحص
   useEffect(() => {
@@ -787,8 +958,8 @@ export default function AdminCommandCenterPage() {
           setLightboxIndex(null);
         } else if (rejectTarget) {
           setRejectTarget(null);
-        } else if (inspectProfile) {
-          setInspectProfile(null);
+        } else if (inspectProfileId) {
+          setInspectProfileId(null);
         }
       } else if (lightboxIndex !== null && resolvedDocs.length > 1) {
         if (e.key === 'ArrowLeft') {
@@ -808,7 +979,7 @@ export default function AdminCommandCenterPage() {
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [inspectProfile, lightboxIndex, rejectTarget, resolvedDocs.length]);
+  }, [inspectProfileId, lightboxIndex, rejectTarget, resolvedDocs.length]);
 
   // اعتماد / إيقاف / رفض أي حساب (مندوب أو مستخدم)
   async function updateAccountStatus(
@@ -869,7 +1040,7 @@ export default function AdminCommandCenterPage() {
         return;
       }
 
-      setAllProfiles((prev) =>
+      setRawProfiles((prev) =>
         prev.map((item) =>
           item.id === profileId
             ? {
@@ -880,18 +1051,6 @@ export default function AdminCommandCenterPage() {
             : item
         )
       );
-
-      if (inspectProfile?.id === profileId) {
-        setInspectProfile((prev) =>
-          prev
-            ? {
-                ...prev,
-                status: nextStatus,
-                rejection_reason: nextStatus === 'rejected' ? reason : '',
-              }
-            : null
-        );
-      }
 
       const messagesMap: Record<CourierVerificationStatus, string> = {
         approved: t('admin.toastAccountApproved'),
@@ -925,8 +1084,8 @@ export default function AdminCommandCenterPage() {
         setShowSqlHelper(true);
         return;
       }
-      setAllProfiles((prev) => prev.filter((p) => p.id !== target.id));
-      if (inspectProfile?.id === target.id) setInspectProfile(null);
+      setRawProfiles((prev) => prev.filter((p) => p.id !== target.id));
+      if (inspectProfileId === target.id) setInspectProfileId(null);
       showToast('success', t('admin.toastDeleteProfileSuccess', { name: target.full_name }));
     } finally {
       setActionLoadingId(null);
@@ -999,7 +1158,7 @@ export default function AdminCommandCenterPage() {
   }, [couriers]);
 
   const filteredCouriers = useMemo(() => {
-    return couriers.filter((c) => {
+    const list = couriers.filter((c) => {
       if (activeCourierTab !== 'all' && c.status !== activeCourierTab) return false;
       if (cityFilter !== 'all' && c.city !== cityFilter) return false;
 
@@ -1017,7 +1176,21 @@ export default function AdminCommandCenterPage() {
 
       return true;
     });
-  }, [activeCourierTab, cityFilter, couriers, searchQuery]);
+
+    if (courierSortBy === 'highest_rating') {
+      return [...list].sort((a, b) => {
+        if (b.rating !== a.rating) return b.rating - a.rating;
+        return b.rating_count - a.rating_count;
+      });
+    }
+    if (courierSortBy === 'most_reviews') {
+      return [...list].sort((a, b) => {
+        if (b.rating_count !== a.rating_count) return b.rating_count - a.rating_count;
+        return b.rating - a.rating;
+      });
+    }
+    return list;
+  }, [activeCourierTab, cityFilter, courierSortBy, couriers, searchQuery]);
 
   // البيانات المشتقة لطلبات الأدوية
   const filteredOrders = useMemo(() => {
@@ -1130,6 +1303,8 @@ export default function AdminCommandCenterPage() {
       t('admin.csvAddress'),
       t('admin.csvKimlik'),
       t('admin.csvVehicle'),
+      rText.csvRating,
+      rText.csvReviewsCount,
       t('admin.csvStatus'),
       t('admin.csvRejectionReason'),
       t('admin.csvCreatedAt'),
@@ -1151,6 +1326,8 @@ export default function AdminCommandCenterPage() {
       escapeCsv(c.address),
       escapeCsv(c.kimlik_number),
       escapeCsv(formatVehicleLabel(c.raw_vehicle_type)),
+      escapeCsv(c.rating_count > 0 ? c.rating.toFixed(1) : '0'),
+      escapeCsv(String(c.rating_count)),
       escapeCsv(statusLabels[c.status]),
       escapeCsv(c.rejection_reason),
       escapeCsv(formatLocalDate(c.created_at)),
@@ -1399,10 +1576,10 @@ export default function AdminCommandCenterPage() {
         </div>
       )}
 
-      {/* نافذة فحص ملف الحساب والوثائق */}
+      {/* نافذة فحص ملف الحساب والوثائق وتقييمات المندوب */}
       {inspectProfile && (
         <div
-          onClick={() => setInspectProfile(null)}
+          onClick={() => setInspectProfileId(null)}
           className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
         >
           <div
@@ -1422,7 +1599,7 @@ export default function AdminCommandCenterPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setInspectProfile(null)}
+                onClick={() => setInspectProfileId(null)}
                 className="w-9 h-9 rounded-xl bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -1468,6 +1645,34 @@ export default function AdminCommandCenterPage() {
 
               {inspectProfile.role === 'courier' && (
                 <>
+                  {/* بطاقة ملخص التقييم والموثوقية للمندوب */}
+                  <div className="p-3.5 rounded-2xl bg-[#050912] border border-amber-400/25 space-y-1.5">
+                    <span className="text-slate-400 block">{rText.inspectRatingSummary}</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-sm font-black text-amber-300">
+                        <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                        <span>
+                          {inspectProfile.rating_count > 0
+                            ? inspectProfile.rating.toFixed(1)
+                            : '—'}
+                        </span>
+                      </span>
+                      <span className="text-[11px] font-bold text-slate-400">
+                        (
+                        {inspectProfile.rating_count > 0
+                          ? rText.reviewsCount(inspectProfile.rating_count)
+                          : rText.noRatingsYet}
+                        )
+                      </span>
+                      {inspectProfile.is_highly_trusted && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[10px] font-black">
+                          <ShieldCheck className="w-3 h-3" />
+                          <span>{rText.trustedBadge}</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
                   <div className="p-3.5 rounded-2xl bg-[#050912] border border-white/10 space-y-1">
                     <span className="text-slate-400 block">{t('admin.kimlikNumberLabel')}</span>
                     <span dir="ltr" className="font-mono font-black text-amber-300 text-sm">
@@ -1482,7 +1687,7 @@ export default function AdminCommandCenterPage() {
                     </span>
                   </div>
 
-                  <div className="p-3.5 rounded-2xl bg-[#050912] border border-white/10 space-y-1">
+                  <div className="sm:col-span-2 p-3.5 rounded-2xl bg-[#050912] border border-white/10 space-y-1">
                     <span className="text-slate-400 block">{t('admin.detailedAddressLabel')}</span>
                     <span className="font-bold text-slate-200">
                       {inspectProfile.address || t('admin.notRegistered')}
@@ -1491,6 +1696,71 @@ export default function AdminCommandCenterPage() {
                 </>
               )}
             </div>
+
+            {/* سجل تقييمات المرضى للمندوب */}
+            {inspectProfile.role === 'courier' && (
+              <div className="space-y-3 pt-1">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs font-black text-amber-300">
+                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                    <span>{rText.inspectReviewsTitle(inspectCourierReviews.length)}</span>
+                  </div>
+                </div>
+
+                {inspectCourierReviews.length > 0 ? (
+                  <div className="space-y-2.5 max-h-60 overflow-y-auto pe-1">
+                    {inspectCourierReviews.map((rev) => (
+                      <div
+                        key={rev.id}
+                        className="rounded-2xl bg-[#050912] border border-white/10 p-3.5 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-black text-white">{rev.patientName}</span>
+                            <div dir="ltr" className="inline-flex items-center gap-0.5">
+                              {[1, 2, 3, 4, 5].map((s) => (
+                                <Star
+                                  key={s}
+                                  className={`w-3.5 h-3.5 ${
+                                    s <= rev.rating
+                                      ? 'fill-amber-400 text-amber-400'
+                                      : 'text-slate-700'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                          <span className="text-[10px] text-slate-500 tabular-nums">
+                            {formatLocalDate(rev.created_at)}
+                          </span>
+                        </div>
+
+                        {rev.tags.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {rev.tags.map((tag, i) => (
+                              <span
+                                key={i}
+                                className="px-2 py-0.5 rounded-lg bg-cyan-500/10 border border-cyan-400/25 text-cyan-200 text-[10px] font-bold"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        {rev.comment && (
+                          <p className="text-xs text-slate-300 leading-relaxed">{rev.comment}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 text-xs text-slate-400 font-semibold text-center">
+                    {rText.inspectNoReviews}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* عرض الوثائق والصور المرفقة */}
             <div className="space-y-3">
@@ -1650,7 +1920,7 @@ export default function AdminCommandCenterPage() {
                     disabled={actionLoadingId === inspectProfile.id}
                     onClick={() => {
                       const target = inspectProfile;
-                      setInspectProfile(null);
+                      setInspectProfileId(null);
                       setRejectTarget(target);
                       setRejectionReasonInput('');
                     }}
@@ -1875,7 +2145,7 @@ export default function AdminCommandCenterPage() {
       </header>
 
       {/* =========================================================
-          القسم 1: طلبات واعتماد مندوبي التوصيل (الديليفري)
+          القسم 1: طلبات واعتماد مندوبي التوصيل (الديليفري) وتقييماتهم
          ========================================================= */}
       {activeSection === 'couriers' && (
         <div className="space-y-6">
@@ -1990,7 +2260,7 @@ export default function AdminCommandCenterPage() {
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-              <div className="relative min-w-[230px]">
+              <div className="relative min-w-[210px]">
                 <Search
                   className={`w-4 h-4 text-slate-400 absolute ${
                     isRTL ? 'right-3.5' : 'left-3.5'
@@ -2007,7 +2277,38 @@ export default function AdminCommandCenterPage() {
                 />
               </div>
 
+              {/* قائمة الفرز حسب التقييم */}
               <div className="relative min-w-[165px]">
+                <ArrowUpDown
+                  className={`w-3.5 h-3.5 text-amber-400 absolute ${
+                    isRTL ? 'right-3.5' : 'left-3.5'
+                  } top-1/2 -translate-y-1/2 pointer-events-none`}
+                />
+                <select
+                  value={courierSortBy}
+                  onChange={(e) => setCourierSortBy(e.target.value as CourierSortOption)}
+                  className={`w-full appearance-none ${
+                    isRTL ? 'pr-9 pl-8' : 'pl-9 pr-8'
+                  } py-2.5 rounded-xl bg-[#050912] border border-white/10 focus:border-amber-400/60 text-xs text-white outline-none cursor-pointer`}
+                >
+                  <option value="newest" className="bg-slate-900">
+                    {rText.sortNewest}
+                  </option>
+                  <option value="highest_rating" className="bg-slate-900">
+                    {rText.sortHighestRating}
+                  </option>
+                  <option value="most_reviews" className="bg-slate-900">
+                    {rText.sortMostReviews}
+                  </option>
+                </select>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-slate-400 absolute ${
+                    isRTL ? 'left-3' : 'right-3'
+                  } top-1/2 -translate-y-1/2 pointer-events-none`}
+                />
+              </div>
+
+              <div className="relative min-w-[155px]">
                 <MapPin
                   className={`w-3.5 h-3.5 text-cyan-400 absolute ${
                     isRTL ? 'right-3.5' : 'left-3.5'
@@ -2056,12 +2357,13 @@ export default function AdminCommandCenterPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-start border-collapse min-w-[880px]">
+                <table className="w-full text-start border-collapse min-w-[980px]">
                   <thead>
                     <tr className="bg-[#050912]/90 border-b border-white/10 text-[11px] font-black text-cyan-300">
                       <th className="py-4 px-5 text-start">{t('admin.thCourierContact')}</th>
                       <th className="py-4 px-5 text-start">{t('admin.thKimlikAddress')}</th>
                       <th className="py-4 px-5 text-start">{t('admin.thVehicleDocs')}</th>
+                      <th className="py-4 px-5 text-start">{rText.thRating}</th>
                       <th className="py-4 px-5 text-start">{t('admin.thCreatedAt')}</th>
                       <th className="py-4 px-5 text-start">{t('admin.thStatus')}</th>
                       <th className="py-4 px-5 text-end">{t('admin.thAdminActions')}</th>
@@ -2118,7 +2420,7 @@ export default function AdminCommandCenterPage() {
                             </div>
                             <button
                               type="button"
-                              onClick={() => setInspectProfile(courier)}
+                              onClick={() => setInspectProfileId(courier.id)}
                               className="inline-flex items-center gap-1 text-[11px] font-extrabold text-cyan-300 hover:underline cursor-pointer"
                             >
                               <FileText className="w-3 h-3" />
@@ -2129,6 +2431,43 @@ export default function AdminCommandCenterPage() {
                               </span>
                             </button>
                           </div>
+                        </td>
+
+                        {/* خلية التقييم والموثوقية */}
+                        <td className="py-4 px-5 align-middle">
+                          <button
+                            type="button"
+                            onClick={() => setInspectProfileId(courier.id)}
+                            className="text-start space-y-1 group cursor-pointer"
+                          >
+                            {courier.rating_count > 0 ? (
+                              <>
+                                <div className="inline-flex items-center gap-1.5 font-black text-amber-300 group-hover:underline">
+                                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                                  <span>{courier.rating.toFixed(1)}</span>
+                                  <span className="text-[11px] font-bold text-slate-400">
+                                    ({rText.reviewsCount(courier.rating_count)})
+                                  </span>
+                                </div>
+                                <div>
+                                  {courier.is_highly_trusted ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[10px] font-black">
+                                      <ShieldCheck className="w-3 h-3" />
+                                      <span>{rText.trustedBadge}</span>
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-400/25 text-cyan-300 text-[10px] font-bold">
+                                      <span>{rText.verifiedBadge}</span>
+                                    </span>
+                                  )}
+                                </div>
+                              </>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/10 text-slate-400 text-[10px] font-bold">
+                                <span>{rText.newCourierBadge}</span>
+                              </span>
+                            )}
+                          </button>
                         </td>
 
                         <td className="py-4 px-5 align-middle whitespace-nowrap text-[11px] font-bold text-slate-400 tabular-nums">
@@ -2144,7 +2483,7 @@ export default function AdminCommandCenterPage() {
                           <div className="inline-flex flex-wrap items-center justify-end gap-2">
                             <button
                               type="button"
-                              onClick={() => setInspectProfile(courier)}
+                              onClick={() => setInspectProfileId(courier.id)}
                               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-slate-200 text-xs font-extrabold transition cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5 text-cyan-400" />
@@ -2666,7 +3005,7 @@ export default function AdminCommandCenterPage() {
                           <div className="inline-flex flex-wrap items-center justify-end gap-2">
                             <button
                               type="button"
-                              onClick={() => setInspectProfile(account)}
+                              onClick={() => setInspectProfileId(account.id)}
                               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 text-[11px] font-black cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5 text-cyan-400" />
