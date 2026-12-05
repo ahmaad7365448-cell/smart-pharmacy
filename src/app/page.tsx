@@ -17,11 +17,11 @@ import {
 import { useUserRole } from '@/lib/useUserRole';
 import { useLanguage } from '@/context/LanguageContext';
 
-const transparentImageCache = new Map<string, string>();
+const blendedImageCache = new Map<string, string>();
 
 /**
- * يعالج الخلفية الداكنة والكحلية للمجسمات 3D ويحولها إلى شفافية حقيقية
- * مع تلاشي ناعم للأطراف لدمج الصورة بالكامل داخل البطاقة دون أي حواف مربعة
+ * يحوّل خلفية الصور الداكنة/الكحلية إلى أسود نقي (#000000) مع تدرج ناعم للأطراف
+ * ثم يدمجها عبر mix-blend-screen على الحاوية الخارجية لتختفي الحواف تماماً
  */
 function Transparent3DAsset({
   baseName,
@@ -54,8 +54,8 @@ function Transparent3DAsset({
   const [candidateIndex, setCandidateIndex] = useState<number>(0);
   const activeSrc = candidates[candidateIndex] || '';
 
-  const [transparentUrl, setTransparentUrl] = useState<string | null>(
-    () => (activeSrc ? transparentImageCache.get(activeSrc) || null : null)
+  const [processedUrl, setProcessedUrl] = useState<string | null>(
+    () => (activeSrc ? blendedImageCache.get(activeSrc) || null : null)
   );
   const [failed, setFailed] = useState<boolean>(false);
 
@@ -80,13 +80,13 @@ function Transparent3DAsset({
       return;
     }
 
-    const cached = transparentImageCache.get(activeSrc);
+    const cached = blendedImageCache.get(activeSrc);
     if (cached) {
-      setTransparentUrl(cached);
+      setProcessedUrl(cached);
       return;
     }
 
-    setTransparentUrl(null);
+    setProcessedUrl(null);
     let cancelled = false;
     const img = new window.Image();
     img.crossOrigin = 'anonymous';
@@ -109,140 +109,76 @@ function Transparent3DAsset({
         const imageData = ctx.getImageData(0, 0, w, h);
         const data = imageData.data;
 
-        // أخذ عينات من كامل محيط الصورة لاكتشاف لون الخلفية بدقة
-        const perimeterCoords = [
-          [2, 2],
-          [Math.floor(w * 0.25), 2],
-          [Math.floor(w * 0.5), 2],
-          [Math.floor(w * 0.75), 2],
-          [w - 3, 2],
-          [2, Math.floor(h * 0.5)],
-          [w - 3, Math.floor(h * 0.5)],
-          [2, h - 3],
-          [Math.floor(w * 0.25), h - 3],
-          [Math.floor(w * 0.5), h - 3],
-          [Math.floor(w * 0.75), h - 3],
-          [w - 3, h - 3],
-        ];
+        // فحص شريط الحواف المحيطة بالصورة لتحديد أعلى درجة للخلفية الكحلية/الداكنة
+        const borderR: number[] = [];
+        const borderG: number[] = [];
+        const borderB: number[] = [];
+        const bandX = Math.max(2, Math.floor(w * 0.05));
+        const bandY = Math.max(2, Math.floor(h * 0.05));
 
-        let sumR = 0;
-        let sumG = 0;
-        let sumB = 0;
-        let validSamples = 0;
-
-        for (const [cx, cy] of perimeterCoords) {
-          if (cx >= 0 && cy >= 0 && cx < w && cy < h) {
-            const cIdx = (cy * w + cx) * 4;
-            sumR += data[cIdx];
-            sumG += data[cIdx + 1];
-            sumB += data[cIdx + 2];
-            validSamples++;
-          }
-        }
-
-        const avgBgR = validSamples ? sumR / validSamples : 0;
-        const avgBgG = validSamples ? sumG / validSamples : 0;
-        const avgBgB = validSamples ? sumB / validSamples : 0;
-        const isDarkOrNavyBg = Math.max(avgBgR, avgBgG, avgBgB) < 120;
-
-        const bgR = isDarkOrNavyBg ? avgBgR : 0;
-        const bgG = isDarkOrNavyBg ? avgBgG : 0;
-        const bgB = isDarkOrNavyBg ? avgBgB : 0;
-
-        let minX = w;
-        let minY = h;
-        let maxX = 0;
-        let maxY = 0;
-        let hasVisiblePixels = false;
-
-        const cutoff = 24;
-        const solidThreshold = 98;
-        const edgeFadeMarginX = w * 0.14;
-        const edgeFadeMarginY = h * 0.14;
-
-        for (let y = 0; y < h; y++) {
-          const distY = Math.min(y, h - 1 - y);
-          const edgeFactorY = Math.min(1, distY / Math.max(1, edgeFadeMarginY));
-
-          for (let x = 0; x < w; x++) {
-            const idx = (y * w + x) * 4;
-            const r = data[idx];
-            const g = data[idx + 1];
-            const b = data[idx + 2];
-
-            const diffR = Math.max(0, r - bgR);
-            const diffG = Math.max(0, g - bgG);
-            const diffB = Math.max(0, b - bgB);
-            const colorDist = Math.sqrt(diffR * diffR + diffG * diffG + diffB * diffB);
-            const signal = Math.max(colorDist * 0.85, Math.max(diffR, diffG, diffB));
-
-            const distX = Math.min(x, w - 1 - x);
-            const edgeFactorX = Math.min(1, distX / Math.max(1, edgeFadeMarginX));
-            const borderFeather = Math.pow(edgeFactorX * edgeFactorY, 0.75);
-
-            if (signal <= cutoff || borderFeather <= 0.02) {
-              data[idx + 3] = 0;
-            } else if (signal < solidThreshold) {
-              const norm = (signal - cutoff) / (solidThreshold - cutoff);
-              const alphaRatio = Math.pow(norm, 1.55) * borderFeather;
-              const newAlpha = Math.round(alphaRatio * 255);
-
-              const inv = norm > 0.08 ? 1 / Math.pow(norm, 1.08) : 1;
-              data[idx] = Math.min(255, Math.round(diffR * inv));
-              data[idx + 1] = Math.min(255, Math.round(diffG * inv));
-              data[idx + 2] = Math.min(255, Math.round(diffB * inv));
-              data[idx + 3] = newAlpha;
-
-              if (newAlpha > 24) {
-                hasVisiblePixels = true;
-                if (x < minX) minX = x;
-                if (x > maxX) maxX = x;
-                if (y < minY) minY = y;
-                if (y > maxY) maxY = y;
-              }
-            } else {
-              const finalAlpha = Math.round(255 * borderFeather);
-              data[idx + 3] = finalAlpha;
-              if (finalAlpha > 24) {
-                hasVisiblePixels = true;
-                if (x < minX) minX = x;
-                if (x > maxX) maxX = x;
-                if (y < minY) minY = y;
-                if (y > maxY) maxY = y;
-              }
+        for (let y = 0; y < h; y += 2) {
+          for (let x = 0; x < w; x += 2) {
+            if (x < bandX || x >= w - bandX || y < bandY || y >= h - bandY) {
+              const idx = (y * w + x) * 4;
+              borderR.push(data[idx]);
+              borderG.push(data[idx + 1]);
+              borderB.push(data[idx + 2]);
             }
           }
         }
 
-        ctx.putImageData(imageData, 0, 0);
+        const getPercentile = (arr: number[], p: number) => {
+          if (!arr.length) return 20;
+          arr.sort((a, b) => a - b);
+          return arr[Math.min(arr.length - 1, Math.floor(arr.length * p))];
+        };
 
-        let finalDataUrl: string;
-        if (hasVisiblePixels && maxX > minX && maxY > minY) {
-          const pad = 10;
-          const cropX = Math.max(0, minX - pad);
-          const cropY = Math.max(0, minY - pad);
-          const cropW = Math.min(w - cropX, maxX - minX + pad * 2);
-          const cropH = Math.min(h - cropY, maxY - minY + pad * 2);
+        // ضبط نقطة السواد بحيث تتحول كامل الخلفية والضوضاء المحيطة إلى أسود نقي (0,0,0)
+        const blackR = Math.min(110, getPercentile(borderR, 0.92) + 14);
+        const blackG = Math.min(120, getPercentile(borderG, 0.92) + 16);
+        const blackB = Math.min(130, getPercentile(borderB, 0.92) + 18);
 
-          const trimmedCanvas = document.createElement('canvas');
-          trimmedCanvas.width = cropW;
-          trimmedCanvas.height = cropH;
-          const trimmedCtx = trimmedCanvas.getContext('2d');
+        const scaleR = 255 / Math.max(1, 255 - blackR);
+        const scaleG = 255 / Math.max(1, 255 - blackG);
+        const scaleB = 255 / Math.max(1, 255 - blackB);
 
-          if (trimmedCtx) {
-            trimmedCtx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
-            finalDataUrl = trimmedCanvas.toDataURL('image/png');
-          } else {
-            finalDataUrl = canvas.toDataURL('image/png');
+        const halfW = w * 0.5;
+        const halfH = h * 0.5;
+
+        for (let y = 0; y < h; y++) {
+          const ny = (y - halfH) / halfH;
+          const ny2 = ny * ny;
+
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const nx = (x - halfW) / halfW;
+            const radialDist = Math.sqrt(nx * nx + ny2);
+
+            // تلاشي تدريجي ناعم نحو الأسود النقي عند الأطراف الخارجية
+            let vignette = 1;
+            if (radialDist > 0.62) {
+              const t = Math.min(1, (radialDist - 0.62) / 0.36);
+              vignette = Math.pow(1 - t, 1.6);
+            }
+
+            const r = Math.max(0, data[idx] - blackR) * scaleR * vignette;
+            const g = Math.max(0, data[idx + 1] - blackG) * scaleG * vignette;
+            const b = Math.max(0, data[idx + 2] - blackB) * scaleB * vignette;
+
+            data[idx] = Math.min(255, Math.round(r));
+            data[idx + 1] = Math.min(255, Math.round(g));
+            data[idx + 2] = Math.min(255, Math.round(b));
+            data[idx + 3] = 255;
           }
-        } else {
-          finalDataUrl = canvas.toDataURL('image/png');
         }
 
-        transparentImageCache.set(activeSrc, finalDataUrl);
-        if (!cancelled) setTransparentUrl(finalDataUrl);
+        ctx.putImageData(imageData, 0, 0);
+        const finalDataUrl = canvas.toDataURL('image/jpeg', 0.94);
+
+        blendedImageCache.set(activeSrc, finalDataUrl);
+        if (!cancelled) setProcessedUrl(finalDataUrl);
       } catch {
-        // الحفاظ على العرض البديل عند تعذر معالجة Canvas
+        // الاعتماد على فلاتر CSS للدمج عند تعذر Canvas
       }
     };
 
@@ -269,19 +205,19 @@ function Transparent3DAsset({
     <div
       style={{
         WebkitMaskImage:
-          'radial-gradient(ellipse 72% 72% at 50% 50%, #000 58%, transparent 98%)',
+          'radial-gradient(circle at 50% 50%, #000 54%, rgba(0,0,0,0.6) 72%, transparent 94%)',
         maskImage:
-          'radial-gradient(ellipse 72% 72% at 50% 50%, #000 58%, transparent 98%)',
+          'radial-gradient(circle at 50% 50%, #000 54%, rgba(0,0,0,0.6) 72%, transparent 94%)',
       }}
-      className={`relative ${className} flex items-center justify-center select-none overflow-hidden ${floatClassName}`}
+      className={`relative ${className} flex items-center justify-center select-none mix-blend-screen ${floatClassName}`}
     >
       <img
-        src={transparentUrl || activeSrc}
+        src={processedUrl || activeSrc}
         alt={alt}
         onError={advanceCandidate}
         className={`${imgClassName} ${
-          transparentUrl ? '' : 'mix-blend-lighten brightness-110 contrast-110'
-        } drop-shadow-[0_10px_22px_rgba(34,211,238,0.2)]`}
+          processedUrl ? '' : 'contrast-[1.35] brightness-[0.78] saturate-[1.15]'
+        }`}
       />
     </div>
   );
