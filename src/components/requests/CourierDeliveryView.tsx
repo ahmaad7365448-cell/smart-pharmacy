@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  ArrowLeft,
   ArrowRight,
   Pill,
   MapPin,
@@ -21,8 +22,11 @@ import {
   ShieldCheck,
   AlertCircle,
   Image as ImageIcon,
-  ExternalLink,
   Archive,
+  Eye,
+  X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { CourierVerifiedBadge } from '@/components/CourierRatingSystem';
 import { useLanguage } from '@/context/LanguageContext';
@@ -53,11 +57,43 @@ export default function CourierDeliveryView({
   onAcceptDelivery,
   onCompleteDelivery,
 }: CourierDeliveryViewProps) {
-  const { t, dir, isRTL } = useLanguage();
+  const { t, dir, isRTL, lang } = useLanguage();
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [statusFilter, setStatusFilter] = useState<
     'active' | 'pending' | 'in_progress' | 'completed'
   >('active');
+  const [previewAttachment, setPreviewAttachment] = useState<{
+    url: string;
+    title: string;
+  } | null>(null);
+  const [isZoomed, setIsZoomed] = useState(false);
+
+  const backBtnLabel = lang === 'tr' ? 'Geri Dön' : lang === 'en' ? 'Back' : 'رجوع';
+  const zoomInLabel = lang === 'tr' ? 'Yakınlaştır' : lang === 'en' ? 'Zoom In' : 'تكبير';
+  const zoomOutLabel = lang === 'tr' ? 'Küçült' : lang === 'en' ? 'Reset' : 'تصغير';
+  const BackIcon = isRTL ? ArrowRight : ArrowLeft;
+
+  useEffect(() => {
+    if (!previewAttachment) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPreviewAttachment(null);
+        setIsZoomed(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [previewAttachment]);
+
+  const openAttachmentPreview = (url: string, title: string) => {
+    setIsZoomed(false);
+    setPreviewAttachment({ url, title });
+  };
+
+  const closeAttachmentPreview = () => {
+    setPreviewAttachment(null);
+    setIsZoomed(false);
+  };
 
   const weeklyChartData = useMemo(
     () => [
@@ -199,46 +235,60 @@ export default function CourierDeliveryView({
                 </span>
               </div>
 
-              {/* الصور المرفقة إن وجدت */}
+              {/* الصور المرفقة إن وجدت (تفتح داخل التطبيق مع زر رجوع) */}
               {(req.prescriptionImageUrl || req.medicationImageUrl) && (
                 <div className="grid grid-cols-2 gap-2.5">
                   {req.prescriptionImageUrl && (
-                    <a
-                      href={req.prescriptionImageUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="group relative rounded-xl overflow-hidden border border-cyan-400/30 bg-black/40 block"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openAttachmentPreview(
+                          req.prescriptionImageUrl,
+                          t('courDel.attachedPhoto1')
+                        )
+                      }
+                      className="group relative rounded-xl overflow-hidden border border-cyan-400/35 hover:border-cyan-300 bg-black/40 block text-start cursor-pointer"
                     >
                       <img
                         src={req.prescriptionImageUrl}
                         alt={t('courDel.attachedPhoto1')}
                         className="w-full h-24 object-cover group-hover:scale-105 transition"
                       />
+                      <span className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
+                        <Eye className="w-5 h-5 text-white" />
+                      </span>
                       <span
                         className={`absolute bottom-1.5 ${isRTL ? 'right-1.5' : 'left-1.5'} px-2 py-0.5 rounded-md bg-black/80 text-[10px] font-black text-cyan-200`}
                       >
                         {t('courDel.photo1Badge')}
                       </span>
-                    </a>
+                    </button>
                   )}
                   {req.medicationImageUrl && (
-                    <a
-                      href={req.medicationImageUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="group relative rounded-xl overflow-hidden border border-teal-400/30 bg-black/40 block"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openAttachmentPreview(
+                          req.medicationImageUrl,
+                          t('courDel.attachedPhoto2')
+                        )
+                      }
+                      className="group relative rounded-xl overflow-hidden border border-teal-400/35 hover:border-teal-300 bg-black/40 block text-start cursor-pointer"
                     >
                       <img
                         src={req.medicationImageUrl}
                         alt={t('courDel.attachedPhoto2')}
                         className="w-full h-24 object-cover group-hover:scale-105 transition"
                       />
+                      <span className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
+                        <Eye className="w-5 h-5 text-white" />
+                      </span>
                       <span
                         className={`absolute bottom-1.5 ${isRTL ? 'right-1.5' : 'left-1.5'} px-2 py-0.5 rounded-md bg-black/80 text-[10px] font-black text-teal-200`}
                       >
                         {t('courDel.photo2Badge')}
                       </span>
-                    </a>
+                    </button>
                   )}
                 </div>
               )}
@@ -441,7 +491,7 @@ export default function CourierDeliveryView({
         </div>
       </section>
 
-      {/* شريط المؤشرات الأربعة في الأعلى لوضوح الرؤية والفلترة الفورية */}
+      {/* شريط المؤشرات الأربعة */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <button
           type="button"
@@ -515,11 +565,10 @@ export default function CourierDeliveryView({
         </button>
       </section>
 
-      {/* القسم الرئيسي: جدول/بطاقات الرحلات (8 أعمدة) + تحليلات الأداء (4 أعمدة) */}
+      {/* القسم الرئيسي */}
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         <div className="xl:col-span-8">
           <div className="rounded-[26px] bg-gradient-to-b from-[#0b1523]/95 to-[#070e18]/95 border border-white/10 shadow-2xl overflow-hidden">
-            {/* ترويسة الجدول وأدوات التصفية */}
             <div className="px-5 py-5 border-b border-white/[0.08] flex flex-col gap-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -535,7 +584,6 @@ export default function CourierDeliveryView({
                   </p>
                 </div>
 
-                {/* أزرار التبديل بين الجدول والبطاقات على سطح المكتب */}
                 <div className="hidden lg:flex items-center gap-1 bg-[#050a12] border border-white/10 rounded-xl p-1 shrink-0">
                   <button
                     type="button"
@@ -564,7 +612,6 @@ export default function CourierDeliveryView({
                 </div>
               </div>
 
-              {/* تبويبات الفلترة بمسافات مرنة تمنع التداخل */}
               <div className="flex flex-wrap items-center gap-1.5 bg-[#050a12] border border-white/10 rounded-2xl p-1.5 w-fit max-w-full">
                 {[
                   { id: 'active', label: t('courDel.tabActive'), count: stats.activeCount },
@@ -633,10 +680,8 @@ export default function CourierDeliveryView({
                 </div>
               ) : (
                 <>
-                  {/* عرض البطاقات المتجاوب دائماً على الشاشات الصغيرة والمتوسطة لمنع انقطاع الأعمدة */}
                   <div className="lg:hidden">{renderCardsGrid()}</div>
 
-                  {/* عرض سطح المكتب (جدول من 4 أعمدة واسعة أو بطاقات) */}
                   <div className="hidden lg:block">
                     {viewMode === 'table' ? (
                       <div className="overflow-x-auto">
@@ -665,7 +710,7 @@ export default function CourierDeliveryView({
                                   key={req.id}
                                   className="bg-gradient-to-l from-[#102630]/85 via-[#0d1d29]/90 to-[#0a1522]/95 hover:from-[#13303d] transition shadow-md"
                                 >
-                                  {/* العمود 1: الصيدلية والدواء والمرفقات */}
+                                  {/* العمود 1: الصيدلية والدواء والمرفقات (معاينة داخلية مع زر رجوع) */}
                                   <td
                                     className={`py-3.5 px-3.5 ${isRTL ? 'rounded-r-2xl border-y border-r' : 'rounded-l-2xl border-y border-l'} border-cyan-400/15 align-middle`}
                                   >
@@ -684,28 +729,36 @@ export default function CourierDeliveryView({
                                         {(req.prescriptionImageUrl || req.medicationImageUrl) && (
                                           <div className="flex flex-wrap items-center gap-1.5 pt-1">
                                             {req.prescriptionImageUrl && (
-                                              <a
-                                                href={req.prescriptionImageUrl}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-[10px] font-black text-cyan-200 transition"
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  openAttachmentPreview(
+                                                    req.prescriptionImageUrl,
+                                                    t('courDel.attachedPhoto1')
+                                                  )
+                                                }
+                                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-[10px] font-black text-cyan-200 transition cursor-pointer"
                                               >
                                                 <FileText className="w-3 h-3" />
                                                 <span>{t('courDel.attachedPhoto1')}</span>
-                                                <ExternalLink className="w-2.5 h-2.5" />
-                                              </a>
+                                                <Eye className="w-3 h-3" />
+                                              </button>
                                             )}
                                             {req.medicationImageUrl && (
-                                              <a
-                                                href={req.medicationImageUrl}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/35 text-[10px] font-black text-teal-200 transition"
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  openAttachmentPreview(
+                                                    req.medicationImageUrl,
+                                                    t('courDel.attachedPhoto2')
+                                                  )
+                                                }
+                                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/35 text-[10px] font-black text-teal-200 transition cursor-pointer"
                                               >
                                                 <ImageIcon className="w-3 h-3" />
                                                 <span>{t('courDel.attachedPhoto2')}</span>
-                                                <ExternalLink className="w-2.5 h-2.5" />
-                                              </a>
+                                                <Eye className="w-3 h-3" />
+                                              </button>
                                             )}
                                           </div>
                                         )}
@@ -752,7 +805,7 @@ export default function CourierDeliveryView({
                                     </div>
                                   </td>
 
-                                  {/* العمود 3: الحالة + الوقت مدمجان بشكل نظيف */}
+                                  {/* العمود 3: الحالة + الوقت */}
                                   <td className="py-3.5 px-3.5 border-y border-cyan-400/15 align-middle">
                                     <div className="flex flex-col items-start gap-1.5">
                                       {bucket === 'completed' ? (
@@ -976,6 +1029,76 @@ export default function CourierDeliveryView({
           </div>
         </div>
       </section>
+
+      {/* نافذة معاينة الراشيتا / الدواء داخل التطبيق مع زر رجوع بارز */}
+      {previewAttachment && (
+        <div
+          onClick={closeAttachmentPreview}
+          className="fixed inset-0 z-[150] bg-black/85 backdrop-blur-xl flex items-center justify-center p-3 sm:p-5"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-3xl rounded-3xl bg-[#07101c] border border-cyan-400/40 p-3.5 sm:p-4 shadow-2xl space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
+              <button
+                type="button"
+                onClick={closeAttachmentPreview}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-black shadow-lg shadow-rose-600/25 transition cursor-pointer"
+              >
+                <BackIcon className="w-4 h-4" />
+                <span>{backBtnLabel}</span>
+              </button>
+
+              <span className="text-xs sm:text-sm font-black text-cyan-200 truncate">
+                {previewAttachment.title}
+              </span>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsZoomed((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-xs font-bold text-cyan-200 transition cursor-pointer"
+                >
+                  {isZoomed ? (
+                    <>
+                      <ZoomOut className="w-4 h-4" />
+                      <span>{zoomOutLabel}</span>
+                    </>
+                  ) : (
+                    <>
+                      <ZoomIn className="w-4 h-4" />
+                      <span>{zoomInLabel}</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={closeAttachmentPreview}
+                  aria-label={backBtnLabel}
+                  className="w-9 h-9 rounded-xl bg-white/10 hover:bg-rose-500/30 text-white flex items-center justify-center transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-[76vh] overflow-auto rounded-2xl bg-black flex items-center justify-center p-2">
+              <img
+                src={previewAttachment.url}
+                alt={previewAttachment.title}
+                onClick={() => setIsZoomed((prev) => !prev)}
+                className={`rounded-xl transition-transform duration-200 cursor-zoom-in ${
+                  isZoomed
+                    ? 'max-w-none w-[165%] sm:w-[140%] cursor-zoom-out'
+                    : 'w-full max-h-[72vh] object-contain'
+                }`}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -21,7 +21,6 @@ import {
   Camera,
   Image as ImageIcon,
   ChevronDown,
-  ExternalLink,
   Paperclip,
   LayoutGrid,
   List,
@@ -29,6 +28,8 @@ import {
   Hash,
   Building2,
   Archive,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { CourierVerifiedBadge, RateDeliveryCard } from '@/components/CourierRatingSystem';
 import { useLanguage } from '@/context/LanguageContext';
@@ -213,12 +214,13 @@ export default function PatientRequestsView({
   onBumpBadgeRefresh,
   onSubmitNewRequest,
 }: PatientRequestsViewProps) {
-  const { t, dir, isRTL } = useLanguage();
+  const { t, dir, isRTL, lang } = useLanguage();
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [statusFilter, setStatusFilter] = useState<
     'active' | 'pending' | 'in_progress' | 'completed'
   >('active');
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
+  const [isPreviewZoomed, setIsPreviewZoomed] = useState(false);
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
@@ -251,6 +253,21 @@ export default function PatientRequestsView({
     () => TURKEY_DISTRICTS[newForm.city] || [],
     [newForm.city]
   );
+
+  useEffect(() => {
+    if (!previewImageUrl) {
+      setIsPreviewZoomed(false);
+      return;
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPreviewImageUrl(null);
+        setIsPreviewZoomed(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [previewImageUrl]);
 
   useEffect(() => {
     if (cameraModalOpen && videoRef.current && cameraStream) {
@@ -618,7 +635,10 @@ export default function PatientRequestsView({
                   {req.prescriptionImageUrl && (
                     <button
                       type="button"
-                      onClick={() => setPreviewImageUrl(req.prescriptionImageUrl)}
+                      onClick={() => {
+                        setIsPreviewZoomed(false);
+                        setPreviewImageUrl(req.prescriptionImageUrl);
+                      }}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-cyan-500/20 border border-white/10 text-[11px] font-bold text-cyan-200 cursor-pointer"
                     >
                       <Eye className="w-3 h-3" />
@@ -937,7 +957,10 @@ export default function PatientRequestsView({
                                       {req.prescriptionImageUrl && (
                                         <button
                                           type="button"
-                                          onClick={() => setPreviewImageUrl(req.prescriptionImageUrl)}
+                                          onClick={() => {
+                                            setIsPreviewZoomed(false);
+                                            setPreviewImageUrl(req.prescriptionImageUrl);
+                                          }}
                                           className="group relative w-12 h-12 rounded-xl overflow-hidden border border-cyan-400/40 bg-black/50 shrink-0 cursor-pointer"
                                           title={t('patReq.previewAttachment1')}
                                         >
@@ -954,7 +977,10 @@ export default function PatientRequestsView({
                                       {req.medicationImageUrl && (
                                         <button
                                           type="button"
-                                          onClick={() => setPreviewImageUrl(req.medicationImageUrl)}
+                                          onClick={() => {
+                                            setIsPreviewZoomed(false);
+                                            setPreviewImageUrl(req.medicationImageUrl);
+                                          }}
                                           className="group relative w-12 h-12 rounded-xl overflow-hidden border border-teal-400/40 bg-black/50 shrink-0 cursor-pointer"
                                           title={t('patReq.previewAttachment2')}
                                         >
@@ -1098,44 +1124,86 @@ export default function PatientRequestsView({
         </div>
       </section>
 
-      {/* نافذة معاينة الصورة المرفقة */}
+      {/* نافذة معاينة الصورة المرفقة مع زر رجوع وتكبير داخل التطبيق */}
       {previewImageUrl && (
         <div
-          onClick={() => setPreviewImageUrl(null)}
-          className="fixed inset-0 z-[150] bg-black/85 backdrop-blur-xl flex items-center justify-center p-4"
+          onClick={() => {
+            setPreviewImageUrl(null);
+            setIsPreviewZoomed(false);
+          }}
+          className="fixed inset-0 z-[150] bg-black/85 backdrop-blur-xl flex items-center justify-center p-3 sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative max-w-2xl w-full rounded-3xl bg-[#07101c] border border-cyan-400/40 p-3 shadow-2xl space-y-3"
+            className="relative max-w-2xl w-full rounded-3xl bg-[#07101c] border border-cyan-400/40 p-3.5 shadow-2xl space-y-3"
           >
-            <div className="flex items-center justify-between px-2 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
+              <button
+                type="button"
+                onClick={() => {
+                  setPreviewImageUrl(null);
+                  setIsPreviewZoomed(false);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-black shadow-lg shadow-rose-600/25 transition cursor-pointer"
+              >
+                <ArrowRight className={`w-4 h-4 ${isRTL ? '' : 'rotate-180'}`} />
+                <span>{lang === 'tr' ? 'Geri Dön' : lang === 'en' ? 'Back' : 'رجوع'}</span>
+              </button>
+
               <span className="text-xs font-black text-cyan-200">
                 {t('patReq.attachmentPreviewTitle')}
               </span>
+
               <div className="flex items-center gap-2">
-                <a
-                  href={previewImageUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] text-[11px] font-bold text-slate-200"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>{t('patReq.openFullSize')}</span>
-                </a>
                 <button
                   type="button"
-                  onClick={() => setPreviewImageUrl(null)}
+                  onClick={() => setIsPreviewZoomed((prev) => !prev)}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-xs font-bold text-cyan-200 cursor-pointer"
+                >
+                  {isPreviewZoomed ? (
+                    <ZoomOut className="w-3.5 h-3.5" />
+                  ) : (
+                    <ZoomIn className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isPreviewZoomed
+                      ? lang === 'tr'
+                        ? 'Küçült'
+                        : lang === 'en'
+                          ? 'Reset'
+                          : 'تصغير'
+                      : lang === 'tr'
+                        ? 'Yakınlaştır'
+                        : lang === 'en'
+                          ? 'Zoom'
+                          : 'تكبير'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewImageUrl(null);
+                    setIsPreviewZoomed(false);
+                  }}
                   className="w-8 h-8 rounded-xl bg-white/10 hover:bg-rose-500/30 text-white flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
-            <img
-              src={previewImageUrl}
-              alt={t('patReq.attachmentPreviewAlt')}
-              className="w-full max-h-[75vh] object-contain rounded-2xl bg-black"
-            />
+
+            <div className="max-h-[75vh] overflow-auto rounded-2xl bg-black flex items-center justify-center p-1">
+              <img
+                src={previewImageUrl}
+                alt={t('patReq.attachmentPreviewAlt')}
+                onClick={() => setIsPreviewZoomed((prev) => !prev)}
+                className={`rounded-xl transition-transform duration-200 ${
+                  isPreviewZoomed
+                    ? 'max-w-none w-[160%] cursor-zoom-out'
+                    : 'w-full max-h-[72vh] object-contain cursor-zoom-in'
+                }`}
+              />
+            </div>
           </div>
         </div>
       )}
